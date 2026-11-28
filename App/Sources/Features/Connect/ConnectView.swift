@@ -56,6 +56,7 @@ struct ConnectView: View {
         }
         .cosmicScreen()
         .navigationBarHidden(true)
+        .statusBarScrim()
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.zip, .json, .commaSeparatedText, .plainText, .html, .xml, .data, .item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { app.enqueueImport(urls, force: false) }
         }

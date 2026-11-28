@@ -703,13 +703,19 @@ public final class AnalysisEngine: @unchecked Sendable {
     private func buildInterests(_ ctx: AnalysisContext) -> InterestProfile {
         var p = InterestProfile()
         let maxRaw = ctx.interest.values.map { $0.raw }.max() ?? 1
+        // Trend = change in *share of attention* (last 6 months vs before), so it's independent of how
+        // many years of history an export covers and of overall activity going up or down.
+        let totalRecent = ctx.interest.values.reduce(0) { $0 + $1.recent }
+        let totalOlder = ctx.interest.values.reduce(0) { $0 + $1.older }
         var scores: [InterestScore] = []
         for (id, acc) in ctx.interest {
             guard let cat = InterestTaxonomy.byId[id], acc.signals >= 2 else { continue }
             let score = 100 * log(acc.raw + 1) / log(maxRaw + 1)
-            let olderRate = acc.older / 18
-            let recentRate = acc.recent / 6
-            let trend = (recentRate + olderRate) > 0 ? (recentRate - olderRate) / (recentRate + olderRate) : 0
+            var trend = 0.0
+            if totalRecent > 0, totalOlder > 0 {
+                let recentShare = acc.recent / totalRecent, olderShare = acc.older / totalOlder
+                if recentShare + olderShare > 0 { trend = (recentShare - olderShare) / (recentShare + olderShare) }
+            }
             scores.append(InterestScore(id: id, name: cat.name, symbol: cat.symbol, score: (score * 10).rounded() / 10, raw: acc.raw,
                                         signals: acc.signals, sources: acc.sources.sorted(), trend: trend,
                                         evidence: acc.evidence.sorted { $0.0 > $1.0 }.prefix(6).map { $0.1 },

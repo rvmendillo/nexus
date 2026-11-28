@@ -8,6 +8,8 @@ final class GraphSimulation: ObservableObject {
     private struct Link { let a: Int; let b: Int; let target: CGFloat; let k: CGFloat }
 
     var tick = 0
+    /// Auto-fit factor (≤ 1) that keeps the whole universe on screen; eased every frame.
+    var fit: CGFloat = 1
     private(set) var nodes: [GraphNode] = []
     private(set) var nodeById: [String: GraphNode] = [:]
     private(set) var edges: [GraphEdge] = []
@@ -125,6 +127,13 @@ final class GraphSimulation: ObservableObject {
     }
 
     func position(_ id: String) -> CGPoint? { index[id].map { bodies[$0].p } }
+
+    /// Distance from the centre to the farthest node edge.
+    func extent() -> CGFloat {
+        var m: CGFloat = 0
+        for b in bodies { m = max(m, (b.p.x * b.p.x + b.p.y * b.p.y).squareRoot() + b.radius) }
+        return m
+    }
 }
 
 struct KnowledgeGraphView: View {
@@ -193,12 +202,15 @@ struct KnowledgeGraphView: View {
         return true
     }
 
+    /// Effective zoom: the user's pinch scale times the auto-fit factor.
+    var zoom: CGFloat { scale * sim.fit }
+
     func screen(_ p: CGPoint, _ size: CGSize) -> CGPoint {
-        CGPoint(x: size.width / 2 + p.x * scale + offset.width, y: size.height / 2 + p.y * scale + offset.height)
+        CGPoint(x: size.width / 2 + p.x * zoom + offset.width, y: size.height / 2 + p.y * zoom + offset.height)
     }
 
     func world(_ p: CGPoint, _ size: CGSize) -> CGPoint {
-        CGPoint(x: (p.x - size.width / 2 - offset.width) / scale, y: (p.y - size.height / 2 - offset.height) / scale)
+        CGPoint(x: (p.x - size.width / 2 - offset.width) / zoom, y: (p.y - size.height / 2 - offset.height) / zoom)
     }
 
     func color(_ n: GraphNode) -> Color {
@@ -214,6 +226,10 @@ struct KnowledgeGraphView: View {
 
     func draw(ctx: inout GraphicsContext, size: CGSize, time: Double) {
         sim.step()
+        if dragging == nil {
+            let target = min(1, max(0.35, (min(size.width, size.height) * 0.5 - 28) / max(60, sim.extent())))
+            sim.fit += (target - sim.fit) * 0.12
+        }
         let q = search.lowercased()
         let highlightID = selected?.id
         let neigh = highlightID.flatMap { sim.neighbors[$0] } ?? []
@@ -236,7 +252,7 @@ struct KnowledgeGraphView: View {
         for n in sim.drawOrder where visible(n) {
             guard let p = sim.position(n.id) else { continue }
             let s = screen(p, size)
-            let r = GraphSimulation.radius(for: n) * max(0.6, min(scale, 1.8))
+            let r = GraphSimulation.radius(for: n) * max(0.6, min(zoom, 1.8))
             let dimmed = highlightID != nil && highlightID != n.id && !neigh.contains(n.id)
             let matched = !q.isEmpty && n.label.lowercased().contains(q)
             let c = color(n)
@@ -252,7 +268,7 @@ struct KnowledgeGraphView: View {
                 ctx.fill(Path(ellipseIn: rect), with: .radialGradient(Gradient(colors: [.white.opacity(dimmed ? 0.2 : 0.95), c.opacity(dimmed ? 0.15 : 1)]), center: CGPoint(x: s.x - r * 0.3, y: s.y - r * 0.3), startRadius: 0, endRadius: r * 1.4))
             }
             if n.id == highlightID { ctx.stroke(Path(ellipseIn: rect.insetBy(dx: -4, dy: -4)), with: .color(.white), lineWidth: 2) }
-            let showLabel = n.kind == .me || n.weight > 0.45 || scale > 1.3 || n.id == highlightID || neigh.contains(n.id) || matched || focus != nil
+            let showLabel = n.kind == .me || n.weight > 0.55 || zoom > 1.25 || n.id == highlightID || neigh.contains(n.id) || matched || focus != nil
             if showLabel && !dimmed {
                 let text = Text(n.label).font(.system(size: n.kind == .me ? 13 : 10, weight: n.kind == .me || n.kind == .interest ? .bold : .medium)).foregroundColor(.white)
                 ctx.draw(text, at: CGPoint(x: s.x, y: s.y + r + 9), anchor: .center)
@@ -266,7 +282,7 @@ struct KnowledgeGraphView: View {
             guard let p = sim.position(n.id) else { continue }
             let s = screen(p, size)
             let d = hypot(s.x - location.x, s.y - location.y)
-            let r = GraphSimulation.radius(for: n) * max(0.6, min(scale, 1.8)) + 12
+            let r = GraphSimulation.radius(for: n) * max(0.6, min(zoom, 1.8)) + 12
             if d < r, best == nil || d < best!.1 { best = (n, d) }
         }
         return best?.0

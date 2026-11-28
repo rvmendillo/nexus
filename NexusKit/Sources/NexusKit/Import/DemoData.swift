@@ -145,6 +145,7 @@ public enum DemoData {
         }
         for i in 0..<220 {
             let ts = start + Double(i) * 5 * 86_400 + 6 * 3_600
+            guard ts < end else { break }
             items.append(Item(source: .health, kind: .workout, timestamp: ts, title: i % 3 == 0 ? "Basketball" : "Running", isSelf: true, category: "workout",
                               value: 30 + rng.next() * 40, identity: ["demo-workout", String(i)]))
         }

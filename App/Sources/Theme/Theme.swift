@@ -88,6 +88,16 @@ extension View {
         self.scrollContentBackground(.hidden).background(CosmicBackground())
     }
 
+    /// Fades content that scrolls under the status bar on screens without a navigation bar.
+    func statusBarScrim() -> some View {
+        overlay(alignment: .top) {
+            LinearGradient(colors: [Theme.background, Theme.background.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 14)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+        }
+    }
+
     @ViewBuilder func `if`<T: View>(_ condition: Bool, transform: (Self) -> T) -> some View {
         if condition { transform(self) } else { self }
     }

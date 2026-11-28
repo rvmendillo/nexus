@@ -28,6 +28,7 @@ struct ExploreView: View {
         }
         .cosmicScreen()
         .navigationBarHidden(true)
+        .statusBarScrim()
     }
 }
 

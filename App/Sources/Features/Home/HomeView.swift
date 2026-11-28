@@ -37,6 +37,7 @@ struct HomeView: View {
         }
         .cosmicScreen()
         .navigationBarHidden(true)
+        .statusBarScrim()
         .sheet(isPresented: $showSettings) { NavigationStack { SettingsView() } }
         .refreshable { app.refreshAnalysis(force: true) }
     }

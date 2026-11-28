@@ -247,13 +247,19 @@ struct StorySceneView: View {
                 }
                 // Parallax hills / ground
                 let g = groundColors
-                HillShape(amplitude: 26, frequency: 1.3, phase: CGFloat(time * 0.05), baseline: 0.62).fill(g.1.opacity(0.8))
-                SceneProps(setting: scene.setting, time: time).frame(width: w, height: h)
-                HillShape(amplitude: 18, frequency: 2.1, phase: CGFloat(-time * 0.08), baseline: 0.72).fill(g.0)
-                HillShape(amplitude: 10, frequency: 3.2, phase: CGFloat(time * 0.12), baseline: 0.8).fill(g.2)
-                // Characters
-                HeroCharacter(time: time, walking: true).scaleEffect(0.95).position(x: w * 0.32 + CGFloat(sin(time * 0.4)) * 12, y: h * 0.64)
-                NexiCharacter(time: time, talking: talking).scaleEffect(0.82).position(x: w * 0.68, y: h * 0.42)
+                // Ground fill, so the raised stage never shows sky beneath it.
+                Rectangle().fill(g.2).frame(width: w, height: h * 0.32).position(x: w / 2, y: h * 0.84)
+                // The stage sits higher than the page card so the characters stay visible above the text.
+                Group {
+                    HillShape(amplitude: 26, frequency: 1.3, phase: CGFloat(time * 0.05), baseline: 0.62).fill(g.1.opacity(0.8))
+                    SceneProps(setting: scene.setting, time: time).frame(width: w, height: h)
+                    HillShape(amplitude: 18, frequency: 2.1, phase: CGFloat(-time * 0.08), baseline: 0.72).fill(g.0)
+                    HillShape(amplitude: 10, frequency: 3.2, phase: CGFloat(time * 0.12), baseline: 0.8).fill(g.2)
+                    // Characters
+                    HeroCharacter(time: time, walking: true).scaleEffect(0.95).position(x: w * 0.32 + CGFloat(sin(time * 0.4)) * 12, y: h * 0.64)
+                    NexiCharacter(time: time, talking: talking).scaleEffect(0.82).position(x: w * 0.68, y: h * 0.42)
+                }
+                .offset(y: -h * 0.12)
                 if scene.companion == "Pip" || scene.timeOfDay != "night" {
                     PipCharacter(time: time).position(x: w * 0.2 + CGFloat((time * 30).truncatingRemainder(dividingBy: Double(w * 0.6))), y: h * 0.28)
                 }

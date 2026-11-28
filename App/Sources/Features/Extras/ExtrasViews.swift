@@ -321,5 +321,6 @@ struct YouView: View {
         }
         .cosmicScreen()
         .navigationBarHidden(true)
+        .statusBarScrim()
     }
 }

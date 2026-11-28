@@ -49,6 +49,7 @@ struct PersonalityView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("YOUR ARCHETYPE").font(.caption.weight(.bold)).foregroundStyle(Theme.cyan)
                     Text(p.archetype).font(.title.weight(.heavy)).foregroundStyle(.white)
+                        .lineLimit(2).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true)
                     Text(p.archetypeDescription).font(.subheadline).foregroundStyle(.white.opacity(0.78))
                 }
                 Spacer()
