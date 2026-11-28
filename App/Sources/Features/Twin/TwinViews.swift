@@ -155,7 +155,7 @@ struct TwinChatView: View {
                         .onSubmit { vm.send() }
                     Button { vm.send() } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(Theme.cyan) }
                 }
-                .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 64)
+                .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(.ultraThinMaterial)
             }
         }

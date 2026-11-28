@@ -9,6 +9,9 @@ options:
 packages:
   NexusKit:
     path: NexusKit
+  GRDB:
+    url: https://github.com/groue/GRDB.swift.git
+    from: 7.0.0
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -40,6 +43,8 @@ targets:
     dependencies:
       - package: NexusKit
         product: NexusKit
+      - package: GRDB
+        product: GRDB
       - framework: Vendor/llama.xcframework
         embed: true
         codeSign: true

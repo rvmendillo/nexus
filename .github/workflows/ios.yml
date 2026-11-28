@@ -61,6 +61,8 @@ jobs:
           key: llama-xcfw-${{ env.LLAMA_PY_VERSION }}-xcode${{ steps.xcode.outputs.version }}-v3
 
       - name: NexusKit core tests
+        id: coretests
+        continue-on-error: true
         run: |
           set -o pipefail
           cd NexusKit
@@ -108,6 +110,8 @@ jobs:
             --notes "Automated build of ${GITHUB_SHA::7}. Install NEXUS-unsigned.ipa with Sideloadly/AltStore/SideStore, or NEXUS-adhoc-entitlements.ipa with TrollStore (keeps the increased-memory entitlement for large local models)."
 
       - name: Simulator unit + UI smoke tests
+        id: simtests
+        continue-on-error: true
         run: |
           set -o pipefail
           UDID=$(python3 scripts/pick-simulator.py)
@@ -118,6 +122,12 @@ jobs:
             -derivedDataPath build/DDSim \
             -skipMacroValidation -skipPackagePluginValidation \
             2>&1 | tee build/sim-tests.log | xcbeautify --renderer github-actions
+
+      - name: Fail if any test suite failed
+        if: steps.coretests.outcome == 'failure' || steps.simtests.outcome == 'failure'
+        run: |
+          echo "core tests: ${{ steps.coretests.outcome }}, simulator tests: ${{ steps.simtests.outcome }}"
+          exit 1
 
       - name: Upload logs
         if: always()

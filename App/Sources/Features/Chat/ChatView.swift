@@ -14,6 +14,7 @@ struct ChatView: View {
     @State private var showImporter = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var preview: LibraryFile?
+    @State private var showModels = false
     @FocusState private var focused: Bool
 
     let suggestions = ["What stands out most in my data?", "Describe my personality honestly", "Who am I closest to, and how has it changed?", "What should I focus on this year?", "What are my strengths and blind spots?", "Summarize my last few months"]
@@ -53,11 +54,12 @@ struct ChatView: View {
                         Label("Fast", systemImage: "bolt.fill").tag(ChatViewModel.Mode.fast)
                         Label("Deep (AI Council)", systemImage: "person.3.sequence.fill").tag(ChatViewModel.Mode.deep)
                     }
-                    NavigationLink { ModelsView() } label: { Label("AI models", systemImage: "cpu") }
+                    Button { showModels = true } label: { Label("AI models", systemImage: "cpu") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
         .sheet(isPresented: $showSessions) { sessionsSheet }
+        .sheet(isPresented: $showModels) { NavigationStack { ModelsView() } }
         .sheet(isPresented: $showFiles) { FilePickerSheet { vm.attach($0) } }
         .sheet(item: $preview) { f in NavigationStack { FileViewer(file: f) } }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -164,7 +166,7 @@ struct ChatView: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
-        .padding(.bottom, 64)
+        .padding(.bottom, 8)
         .background(.ultraThinMaterial)
     }
 

@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import GRDB
 import NexusKit
 
 /// Searchable, filterable life timeline with a zoomable activity overview.

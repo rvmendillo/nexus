@@ -134,8 +134,8 @@ enum MetaParsers {
                 if let h = J.str(entry["href"]) { urls.append(h) }
             }
             if let map = J.dict(obj["string_map_data"]) {
-                for (key, value) in map {
-                    guard let v = J.dict(value) else { continue }
+                for key in map.keys.sorted() {
+                    guard let v = J.dict(map[key]) else { continue }
                     if let t = J.time(v["timestamp"]), ts == nil || ["time", "date"].contains(where: key.lowercased().contains) { ts = t }
                     if let s = J.str(v["value"]).map(TextUtils.fixMojibake) {
                         let k = key.lowercased()

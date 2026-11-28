@@ -59,9 +59,6 @@ struct ConnectView: View {
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.zip, .json, .commaSeparatedText, .plainText, .html, .xml, .data, .item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { app.enqueueImport(urls, force: false) }
         }
-        .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-            if case .success(let urls) = result { app.enqueueImport(urls, force: false) }
-        }
         .task { loadHistory() }
         .onChange(of: app.itemCount) { _, _ in loadHistory() }
     }
@@ -87,6 +84,9 @@ struct ConnectView: View {
             Text("Tip: you can also drop exports into Files › On My iPhone › NEXUS › Import, or use Share › Open in NEXUS.").font(.caption2).foregroundStyle(.white.opacity(0.5))
         }
         .glassCard()
+        .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result { app.enqueueImport(urls, force: false) }
+        }
     }
 
     var jobsCard: some View {
