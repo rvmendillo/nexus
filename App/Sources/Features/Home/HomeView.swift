@@ -98,6 +98,11 @@ struct HomeView: View {
             NavigationLink { QuestionnaireView() } label: {
                 NavTile(title: "3 · Two-minute personality check", subtitle: "Compare how you see yourself with what your data shows", symbol: "person.text.rectangle.fill", colors: [Theme.gold, Theme.coral])
             }.buttonStyle(.plain)
+            Button { Task { await app.loadDemoData() } } label: {
+                NavTile(title: "Just looking? Try a sample life", subtitle: "Explore every feature with fictional data first — remove it anytime", symbol: "theatermasks.fill", colors: [Theme.violet, Theme.cyan])
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("home.demo")
         }
     }
 

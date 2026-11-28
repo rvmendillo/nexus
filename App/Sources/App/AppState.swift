@@ -36,6 +36,7 @@ final class AppState: ObservableObject {
     @Published var selectedTab: MainTab = .home
     @Published var toast: String?
     @Published var identityAliases: [String] = []
+    @Published var hasDemoData = false
 
     private(set) var store: VaultStore!
     private(set) var library: FileLibrary!
@@ -63,6 +64,17 @@ final class AppState: ObservableObject {
             if let cached = await Task.detached(priority: .userInitiated, operation: { s.loadAnalysis(VaultAnalysis.self, key: "vault") }).value {
                 analysis = cached.value
             }
+            if ProcessInfo.processInfo.arguments.contains("-demo-data"), !DemoData.isLoaded(in: s) {
+                // UI tests and demos: a fictional sample life, analysed before Home appears.
+                setLaunch(0.45, "Creating a sample life")
+                analysis = await Task.detached(priority: .userInitiated) { () -> VaultAnalysis? in
+                    _ = try? DemoData.load(into: s)
+                    guard let a = try? AnalysisEngine(store: s).compute(selfReport: nil) else { return nil }
+                    s.saveAnalysis(a, key: "vault", version: a.dataVersion)
+                    return a
+                }.value ?? analysis
+            }
+            hasDemoData = DemoData.isLoaded(in: store)
             itemCount = (try? store.itemCount()) ?? 0
             identityAliases = IdentityResolver.aliases(in: store)
             setLaunch(0.6, "Preparing on-device AI")
@@ -306,6 +318,31 @@ final class AppState: ObservableObject {
         }
     }
 
+    // MARK: Sample data
+
+    /// Loads a clearly fictional sample life so every feature can be explored before importing.
+    func loadDemoData() async {
+        guard let s = store else { return }
+        toast = "Creating a sample life…"
+        let result = try? await Task.detached(priority: .userInitiated) { try DemoData.load(into: s) }.value
+        hasDemoData = DemoData.isLoaded(in: s)
+        itemCount = (try? s.itemCount()) ?? itemCount
+        identityAliases = IdentityResolver.aliases(in: s)
+        toast = "Sample life loaded (\((result?.inserted ?? 0).formatted()) fictional records). Remove it anytime in Settings."
+        refreshAnalysis(force: true)
+    }
+
+    /// Removes only the sample records; anything you imported stays.
+    func removeDemoData() async {
+        guard let s = store else { return }
+        try? await Task.detached(priority: .userInitiated) { try DemoData.remove(from: s) }.value
+        hasDemoData = false
+        itemCount = (try? s.itemCount()) ?? 0
+        identityAliases = IdentityResolver.aliases(in: s)
+        toast = "Sample data removed"
+        refreshAnalysis(force: true)
+    }
+
     func saveSelfReport(_ answers: [Int]) {
         store.setCodable(answers, for: "selfReport.miniIPIP")
         refreshAnalysis(force: true)
@@ -327,6 +364,7 @@ final class AppState: ObservableObject {
         analysis = VaultAnalysis()
         itemCount = 0
         identityAliases = []
+        hasDemoData = false
         importJobs.removeAll()
     }
 

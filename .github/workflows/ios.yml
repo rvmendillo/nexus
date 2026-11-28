@@ -120,8 +120,27 @@ jobs:
             -project NEXUS.xcodeproj -scheme NEXUS -configuration Debug \
             -destination "id=$UDID" \
             -derivedDataPath build/DDSim \
+            -resultBundlePath build/SimTests.xcresult \
             -skipMacroValidation -skipPackagePluginValidation \
             2>&1 | tee build/sim-tests.log | xcbeautify --renderer github-actions
+
+      - name: Export UI screenshots
+        if: always()
+        continue-on-error: true
+        run: |
+          if [ -d build/SimTests.xcresult ]; then
+            mkdir -p build/screens
+            xcrun xcresulttool export attachments --path build/SimTests.xcresult --output-path build/screens
+            python3 scripts/rename-attachments.py build/screens
+          fi
+
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-screens
+          path: build/screens
+          if-no-files-found: ignore
 
       - name: Fail if any test suite failed
         if: steps.coretests.outcome == 'failure' || steps.simtests.outcome == 'failure'

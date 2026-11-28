@@ -335,7 +335,11 @@ public final class AnalysisEngine: @unchecked Sendable {
         }
 
         // Interests
-        let snippet = String(([item.title, item.body, item.counterpart, item.category].compactMap { $0 }.joined(separator: " ")).prefix(600))
+        // In conversations the counterpart is a person: their name must never count as an interest
+        // ("Maya", "Joy", "Grace"...). For likes/follows/watches it is an account or artist and is useful.
+        let personal = kind == .message || kind == .email || kind == .aiChat
+        let parts = personal ? [item.title, item.body, item.category] : [item.title, item.body, item.counterpart, item.category]
+        let snippet = String((parts.compactMap { $0 }.joined(separator: " ")).prefix(600))
         let lower = snippet.lowercased()
         let words = TextUtils.words(lower)
         var matched: Set<String>

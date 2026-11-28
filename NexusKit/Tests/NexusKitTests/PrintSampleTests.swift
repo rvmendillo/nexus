@@ -3,8 +3,10 @@ import XCTest
 
 final class PrintSampleTests: XCTestCase {
     func testPrintSample() throws {
-        guard ProcessInfo.processInfo.environment["NEXUS_PRINT_SAMPLE"] == "1" else { return }
-        let store = try AnalysisTests.makeStore()
+        let mode = ProcessInfo.processInfo.environment["NEXUS_PRINT_SAMPLE"]
+        guard mode == "1" || mode == "demo" else { return }
+        let store: VaultStore
+        if mode == "demo" { store = try VaultStore.inMemory(); try DemoData.load(into: store) } else { store = try AnalysisTests.makeStore() }
         let a = try AnalysisEngine(store: store).compute()
         print("HEADLINE:", a.synthesis.headline)
         for s in a.synthesis.sections { print("##", s.title, "\n", s.body) }

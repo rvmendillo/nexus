@@ -32,7 +32,12 @@ struct SettingsView: View {
                 LabeledContent("Records", value: app.itemCount.formatted())
                 LabeledContent("Files", value: "\(app.library.files.count) · \(formatBytes(app.library.totalSize))")
                 Button { app.refreshAnalysis(force: true) } label: { Label("Recompute analysis", systemImage: "arrow.triangle.2.circlepath") }
-                Button { Task { exportURL = await BackupService.export(app: app) } } label: { Label("Export backup (.zip)", systemImage: "square.and.arrow.up") }
+                Button { Task { exportURL = await BackupService.export(app: app) } } label: { Label("Export backup (database file)", systemImage: "square.and.arrow.up") }
+                if app.hasDemoData {
+                    Button(role: .destructive) { Task { await app.removeDemoData() } } label: { Label("Remove sample data", systemImage: "theatermasks") }
+                } else if !app.hasData {
+                    Button { Task { await app.loadDemoData() } } label: { Label("Explore with a sample life", systemImage: "theatermasks.fill") }
+                }
                 NavigationLink { SourcesManager() } label: { Label("Manage sources", systemImage: "tray.full") }
                 Button(role: .destructive) { confirmErase = true } label: { Label("Erase everything", systemImage: "trash") }
             }
