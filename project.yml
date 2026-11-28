@@ -1,0 +1,99 @@
+name: NEXUS
+options:
+  bundleIdPrefix: com.rey
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+packages:
+  NexusKit:
+    path: NexusKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "3.0.0"
+    CURRENT_PROJECT_VERSION: "31"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    ENABLE_BITCODE: NO
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+  configs:
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+      DEAD_CODE_STRIPPING: YES
+targets:
+  NEXUS:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources
+        buildPhase: resources
+    dependencies:
+      - package: NexusKit
+        product: NexusKit
+      - framework: Vendor/llama.xcframework
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_NAME: NEXUS
+        PRODUCT_BUNDLE_IDENTIFIER: com.rey.nexus
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: App/NEXUS.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: NO
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+        ENABLE_PREVIEWS: NO
+  NEXUSTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AppTests/Unit
+    dependencies:
+      - target: NEXUS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.rey.nexus.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/NEXUS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/NEXUS"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  NEXUSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: AppTests/UI
+    dependencies:
+      - target: NEXUS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.rey.nexus.uitests
+        TEST_TARGET_NAME: NEXUS
+schemes:
+  NEXUS:
+    build:
+      targets:
+        NEXUS: all
+        NEXUSTests: [test]
+        NEXUSUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - name: NEXUSTests
+        - name: NEXUSUITests
+    archive:
+      config: Release

@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>NEXUS</string>
+	<key>CFBundleName</key>
+	<string>NEXUS</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchLogo</string>
+		<key>UIImageRespectsSafeAreaInsets</key>
+		<true/>
+	</dict>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.rey.nexus</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>nexus</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Data export archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.zip-archive</string>
+				<string>com.pkware.zip-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Personal data file</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.json</string>
+				<string>public.comma-separated-values-text</string>
+				<string>public.plain-text</string>
+				<string>public.html</string>
+				<string>public.xml</string>
+				<string>public.vcard</string>
+				<string>com.apple.ical.ics</string>
+				<string>com.adobe.pdf</string>
+				<string>public.image</string>
+				<string>public.movie</string>
+				<string>public.audio</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>GGUF language model</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.ggml.gguf</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.ggml.gguf</string>
+			<key>UTTypeDescription</key>
+			<string>GGUF Model</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>gguf</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.nexus.mbox</string>
+			<key>UTTypeDescription</key>
+			<string>Mailbox Export</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.text</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>mbox</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>NSContactsUsageDescription</key>
+	<string>NEXUS uses the contacts you authorize to build your private relationship map on this iPhone.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>NEXUS reads calendar events on-device to understand your routines and how you spend time.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>NEXUS reads calendar events on-device to understand your routines and how you spend time.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>NEXUS reads reminders on-device to understand your goals and planning style.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>NEXUS reads reminders on-device to understand your goals and planning style.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>NEXUS analyzes the photos you allow, privately on this iPhone, to add places, moments and visual themes to your timeline.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>NEXUS can save storybook pages and reports you choose to export to your photo library.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>NEXUS uses the camera only when you choose to scan a document or capture a photo for analysis.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>NEXUS uses the microphone only while you dictate a message or talk with the assistant.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>NEXUS turns your voice and the audio files you choose into text, on-device when supported.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>NEXUS can add your current place to your private timeline while the app is open.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>NEXUS reads step and activity history on-device to understand your daily rhythm.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>NEXUS reads only the Health categories you approve to summarize sleep, activity and wellbeing trends privately.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>NEXUS never writes to Health.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>NEXUS reads your music library metadata on-device to map your music taste.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>NEXUS uses Face ID to keep your private vault locked.</string>
+</dict>
+</plist>

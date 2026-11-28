@@ -1,0 +1,120 @@
+name: NEXUS iOS
+
+on:
+  push:
+    branches: ['main', 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nexus-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LLAMA_PY_VERSION: "0.3.38"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+jobs:
+  build:
+    name: Build, test and package
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest stable Xcode
+        id: xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(for x in $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate'); do v=$(basename "$x" .app | sed 's/^Xcode_//'); echo "$v $x"; done | sort -V | tail -1 | awk '{print $2}')
+          if [ -z "$XC" ]; then XC=/Applications/Xcode.app; fi
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          VER=$(xcodebuild -version | head -1 | awk '{print $2}')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          xcodebuild -showsdks | grep -iE 'ios|simulator' || true
+          xcrun simctl list runtimes || true
+          sw_vers
+
+      - name: Restore llama.xcframework cache
+        id: llama-cache
+        uses: actions/cache@v4
+        with:
+          path: Vendor/llama.xcframework
+          key: llama-xcfw-${{ env.LLAMA_PY_VERSION }}-xcode${{ steps.xcode.outputs.version }}-v2
+
+      - name: Build llama.xcframework (llama.cpp + Metal + mtmd)
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        run: BUILDS="ios-device ios-sim" scripts/build-llama.sh Vendor
+
+      - name: NexusKit core tests
+        run: |
+          set -o pipefail
+          cd NexusKit
+          swift test 2>&1 | tee ../nexuskit-tests.log | tail -n 120
+
+      - name: Install XcodeGen and xcbeautify
+        run: brew install xcodegen xcbeautify
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build device app (Release, unsigned)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild \
+            -project NEXUS.xcodeproj -scheme NEXUS -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DD \
+            -skipMacroValidation -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build/device.log | xcbeautify --renderer github-actions
+
+      - name: Package IPAs
+        run: scripts/package-ipa.sh build/DD/Build/Products/Release-iphoneos/NEXUS.app dist
+
+      - name: Upload IPAs
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-ipa
+          path: dist/*.ipa
+          if-no-files-found: error
+
+      - name: Publish downloadable pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SAFE_REF=$(echo "$GITHUB_REF_NAME" | tr '/' '-')
+          if [ "$GITHUB_REF_NAME" = "main" ]; then TAG="nexus-latest"; else TAG="nexus-$SAFE_REF"; fi
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/DD/Build/Products/Release-iphoneos/NEXUS.app/Info.plist)
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' build/DD/Build/Products/Release-iphoneos/NEXUS.app/Info.plist)
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" dist/*.ipa --prerelease --target "$GITHUB_SHA" \
+            --title "NEXUS $VERSION (build $BUILD) — $GITHUB_REF_NAME" \
+            --notes "Automated build of ${GITHUB_SHA::7}. Install NEXUS-unsigned.ipa with Sideloadly/AltStore/SideStore, or NEXUS-adhoc-entitlements.ipa with TrollStore (keeps the increased-memory entitlement for large local models)."
+
+      - name: Simulator unit + UI smoke tests
+        run: |
+          set -o pipefail
+          UDID=$(python3 scripts/pick-simulator.py)
+          xcrun simctl boot "$UDID" || true
+          xcodebuild test \
+            -project NEXUS.xcodeproj -scheme NEXUS -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DDSim \
+            -skipMacroValidation -skipPackagePluginValidation \
+            2>&1 | tee build/sim-tests.log | xcbeautify --renderer github-actions
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-logs
+          path: |
+            build/*.log
+            nexuskit-tests.log
+          if-no-files-found: ignore

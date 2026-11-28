@@ -1,0 +1,21 @@
+# Xcode / SwiftPM
+*.xcodeproj/
+*.xcworkspace/
+!NexusKit/.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
+xcuserdata/
+DerivedData/
+build/
+.build/
+.swiftpm/
+Package.resolved
+*.ipa
+*.dSYM.zip
+*.dSYM/
+Payload/
+
+# Vendored binaries produced in CI
+Vendor/llama.xcframework/
+
+# macOS
+.DS_Store
+._*
