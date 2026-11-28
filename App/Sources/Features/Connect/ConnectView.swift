@@ -4,8 +4,8 @@ import NexusKit
 
 struct ConnectView: View {
     @EnvironmentObject var app: AppState
-    @State private var showFileImporter = false
-    @State private var showFolderImporter = false
+    enum PickerKind: String, Identifiable { case files, folder; var id: String { rawValue } }
+    @State private var picker: PickerKind?
     @State private var history: [ImportRecord] = []
 
     var body: some View {
@@ -57,8 +57,14 @@ struct ConnectView: View {
         .cosmicScreen()
         .navigationBarHidden(true)
         .statusBarScrim()
-        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.zip, .json, .commaSeparatedText, .plainText, .html, .xml, .data, .item], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { app.enqueueImport(urls, force: false) }
+        // One picker sheet for files and folders. Files arrive as local copies made by iOS (works for iCloud,
+        // Google Drive, Downloads…); NEXUS keeps that copy in Files › On My iPhone › NEXUS › Imported.
+        .sheet(item: $picker) { kind in
+            DocumentPicker(types: kind == .files ? ImportTypes.exports : [.folder], allowsMultipleSelection: kind == .files, asCopy: kind == .files) { urls in
+                picker = nil
+                app.enqueueImport(urls, force: false, localCopy: kind == .files ? .move : .temporary)
+            }
+            .ignoresSafeArea()
         }
         .task { loadHistory() }
         .onChange(of: app.itemCount) { _, _ in loadHistory() }
@@ -76,18 +82,20 @@ struct ConnectView: View {
                 }
             }
             HStack {
-                Button { showFileImporter = true } label: { Label("Choose files", systemImage: "doc.badge.plus").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11) }
+                Button { picker = .files } label: { Label("Choose files", systemImage: "doc.badge.plus").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11) }
                     .buttonStyle(GlowButtonStyle())
                     .accessibilityIdentifier("connect.importFiles")
-                Button { showFolderImporter = true } label: { Label("Folder", systemImage: "folder.badge.plus").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11) }
+                Button { picker = .folder } label: { Label("Folder", systemImage: "folder.badge.plus").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11) }
                     .buttonStyle(GlowButtonStyle(colors: [Theme.violet, Theme.pink]))
             }
-            Text("Tip: you can also drop exports into Files › On My iPhone › NEXUS › Import, or use Share › Open in NEXUS.").font(.caption2).foregroundStyle(.white.opacity(0.5))
+            Text("Picked files are copied into NEXUS first and kept in Files › On My iPhone › NEXUS › Imported, so big ZIPs from iCloud or Google Drive import reliably. If a ZIP still won't open, tap it in the Files app to unzip it and import the folder instead.")
+                .font(.caption2).foregroundStyle(.white.opacity(0.5))
+            Button { Task { await app.scanInbox() } } label: {
+                Label("Import everything in Files › NEXUS › Import", systemImage: "tray.and.arrow.down").font(.caption.weight(.semibold))
+            }
+            .accessibilityIdentifier("connect.scanImportFolder")
         }
         .glassCard()
-        .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-            if case .success(let urls) = result { app.enqueueImport(urls, force: false) }
-        }
     }
 
     var jobsCard: some View {
@@ -212,8 +220,8 @@ struct ExportGuideView: View {
         .cosmicScreen()
         .navigationTitle(guide.name)
         .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { app.enqueueImport(urls, force: false) }
+        .documentPicker(isPresented: $showImporter, types: ImportTypes.exports) { urls in
+            app.enqueueImport(urls, force: false, localCopy: .move)
         }
     }
 }

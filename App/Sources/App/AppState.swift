@@ -109,7 +109,7 @@ final class AppState: ObservableObject {
         let legacy = base.appendingPathComponent("nexus-vault.json")
         guard FileManager.default.fileExists(atPath: legacy.path), store.string("legacy.migrated") == nil else { return }
         toast = "Bringing over your NEXUS 2 data…"
-        enqueueImport([legacy], force: false, silent: true)
+        enqueueImport([legacy], force: false, silent: true, localCopy: .temporary)
         store.set("1", for: "legacy.migrated")
     }
 
@@ -127,12 +127,26 @@ final class AppState: ObservableObject {
             let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
             found += files.filter { !$0.lastPathComponent.hasPrefix(".") && $0.lastPathComponent != readme.lastPathComponent }
         }
-        if !found.isEmpty { enqueueImport(found, force: false, moveAfter: true) }
+        if !found.isEmpty { enqueueImport(found, force: false, localCopy: .move) }
     }
 
     // MARK: Imports
 
-    func enqueueImport(_ urls: [URL], force: Bool, silent: Bool = false, moveAfter: Bool = false) {
+    /// How a picked or opened source becomes the local copy NEXUS imports from.
+    enum LocalCopy {
+        /// Move into Files › NEXUS › Imported (iOS already handed us a private copy, or it sits in our Import/Inbox folder).
+        case move
+        /// Copy into Files › NEXUS › Imported (opened in place from another app or cloud provider).
+        case copy
+        /// Temporary copy, removed when finished imports are cleared (folders, the NEXUS 2 vault).
+        case temporary
+    }
+
+    static var importedFolder: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Imported", isDirectory: true)
+    }
+
+    func enqueueImport(_ urls: [URL], force: Bool, silent: Bool = false, localCopy: LocalCopy = .copy) {
         let staging = FileManager.default.temporaryDirectory.appendingPathComponent("nexus-staging", isDirectory: true)
         try? FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         var queued: [ImportJob] = []
@@ -144,13 +158,19 @@ final class AppState: ObservableObject {
         }
         guard !queued.isEmpty else { return }
         importJobs.append(contentsOf: queued)
+        let keepDir = AppState.importedFolder
         // Copy off the main thread: picked files can be large or still downloading from iCloud.
         Task {
             for job in queued {
                 let source = job.url
-                let dest = staging.appendingPathComponent(String(UUID().uuidString.prefix(8)) + "-" + source.lastPathComponent)
+                let move = localCopy == .move || AppState.isPrivateCopy(source)
                 let outcome = await Task.detached(priority: .userInitiated) { () -> Result<URL, Error> in
-                    Result { try AppState.stage(source, to: dest) }
+                    Result {
+                        let dest = localCopy == .temporary
+                            ? staging.appendingPathComponent(String(UUID().uuidString.prefix(8)) + "-" + source.lastPathComponent)
+                            : AppState.uniqueDestination(for: source.lastPathComponent, in: keepDir)
+                        return try AppState.stage(source, to: dest, move: move)
+                    }
                 }.value
                 stagingSources.remove(source.standardizedFileURL.path)
                 guard let i = importJobs.firstIndex(where: { $0.id == job.id }) else { continue }
@@ -158,37 +178,53 @@ final class AppState: ObservableObject {
                 case .success(let local):
                     importJobs[i].url = local
                     importJobs[i].phase = "Waiting"
-                    if moveAfter { archiveImported(source) }
                 case .failure(let error):
                     importJobs[i].phase = "Failed"
-                    importJobs[i].error = "Couldn't read the file: \(error.localizedDescription)"
+                    importJobs[i].error = "Couldn't copy the file into NEXUS: \(error.localizedDescription). Try again once it has fully downloaded, or put it in Files › On My iPhone › NEXUS › Import."
                 }
                 runImportQueue()
             }
         }
     }
 
-    /// Copies a picked or opened file (or folder) into the sandbox, coordinating with iCloud/File Provider
-    /// so files that aren't downloaded yet are fetched first.
-    nonisolated static func stage(_ url: URL, to dest: URL) throws -> URL {
+    /// True for files iOS already copied into this app's temporary folder (document picker "as copy").
+    nonisolated static func isPrivateCopy(_ url: URL) -> Bool {
+        let tmp = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
+        return url.resolvingSymlinksInPath().path.hasPrefix(tmp)
+    }
+
+    /// `name` inside `folder`, adding " 2", " 3"… before the extension if that name is taken.
+    nonisolated static func uniqueDestination(for name: String, in folder: URL) -> URL {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        var candidate = folder.appendingPathComponent(name)
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        var n = 2
+        while fm.fileExists(atPath: candidate.path) {
+            candidate = folder.appendingPathComponent(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)")
+            n += 1
+        }
+        return candidate
+    }
+
+    /// Makes the local copy: moves when we already own the file, otherwise copies it with file coordination,
+    /// so iCloud/File Provider items that aren't downloaded yet are fetched first.
+    nonisolated static func stage(_ url: URL, to dest: URL, move: Bool = false) throws -> URL {
+        let fm = FileManager.default
+        if url.resolvingSymlinksInPath().path == dest.resolvingSymlinksInPath().path { return url }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
+        if move, (try? fm.moveItem(at: url, to: dest)) != nil { return dest }
         var coordinationError: NSError?
         var copyError: Error?
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
-            do { try FileManager.default.copyItem(at: readable, to: dest) } catch { copyError = error }
+            do { try fm.copyItem(at: readable, to: dest) } catch { copyError = error }
         }
         if let error = coordinationError ?? copyError { throw error }
         return dest
-    }
-
-    private func archiveImported(_ url: URL) {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let done = docs.appendingPathComponent("Imported", isDirectory: true)
-        try? FileManager.default.createDirectory(at: done, withIntermediateDirectories: true)
-        let dest = done.appendingPathComponent(url.lastPathComponent)
-        try? FileManager.default.removeItem(at: dest)
-        try? FileManager.default.moveItem(at: url, to: dest)
     }
 
     func rescan(_ job: ImportJob) {

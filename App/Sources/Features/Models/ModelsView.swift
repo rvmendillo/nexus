@@ -60,8 +60,7 @@ struct ModelsView: View {
         }
         .cosmicScreen()
         .navigationTitle("AI Models")
-        .fileImporter(isPresented: $showImport, allowedContentTypes: [UTType(filenameExtension: "gguf") ?? .data, .data], allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
+        .documentPicker(isPresented: $showImport, types: [UTType(filenameExtension: "gguf") ?? .data, .data]) { urls in
             let model = urls.first { !$0.lastPathComponent.lowercased().contains("mmproj") } ?? urls.first
             let projector = urls.first { $0.lastPathComponent.lowercased().contains("mmproj") }
             if let model {

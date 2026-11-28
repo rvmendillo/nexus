@@ -63,8 +63,13 @@ struct FilesView: View {
                 Button { showImporter = true } label: { Image(systemName: "plus") }
             }
         }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { Task { for u in urls { _ = try? await app.library.add(u) } } }
+        .documentPicker(isPresented: $showImporter, types: [.item]) { urls in
+            Task {
+                for u in urls {
+                    _ = try? await app.library.add(u)
+                    if AppState.isPrivateCopy(u) { try? FileManager.default.removeItem(at: u) }
+                }
+            }
         }
         .sheet(isPresented: Binding(get: { !analyzeFiles.isEmpty }, set: { if !$0 { analyzeFiles = [] } })) {
             NavigationStack { FileAnalysisView(files: analyzeFiles) }

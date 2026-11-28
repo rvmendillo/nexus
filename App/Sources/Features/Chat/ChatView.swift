@@ -63,9 +63,12 @@ struct ChatView: View {
         .sheet(isPresented: $showModels) { NavigationStack { ModelsView() } }
         .sheet(isPresented: $showFiles) { FilePickerSheet { vm.attach($0) } }
         .sheet(item: $preview) { f in NavigationStack { FileViewer(file: f) } }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result {
-                Task { for u in urls { if let f = try? await app.library.add(u) { vm.attach([f]) } } }
+        .documentPicker(isPresented: $showImporter, types: [.item]) { urls in
+            Task {
+                for u in urls {
+                    if let f = try? await app.library.add(u) { vm.attach([f]) }
+                    if AppState.isPrivateCopy(u) { try? FileManager.default.removeItem(at: u) }
+                }
             }
         }
         .onChange(of: photoItems) { _, items in

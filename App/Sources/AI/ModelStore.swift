@@ -222,11 +222,11 @@ final class ModelStore: ObservableObject {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let dest = dir.appendingPathComponent(file)
             try? FileManager.default.removeItem(at: dest)
-            _ = try AppState.stage(url, to: dest)
+            _ = try AppState.stage(url, to: dest, move: AppState.isPrivateCopy(url))
             if let projector {
                 let pdest = dir.appendingPathComponent(projector.lastPathComponent)
                 try? FileManager.default.removeItem(at: pdest)
-                _ = try AppState.stage(projector, to: pdest)
+                _ = try AppState.stage(projector, to: pdest, move: AppState.isPrivateCopy(projector))
             }
             return Int64((try? dest.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }.value

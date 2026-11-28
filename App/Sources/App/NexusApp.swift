@@ -44,9 +44,10 @@ extension AppState {
                 }
                 return
             }
-            // Files iOS copied into Documents/Inbox are moved to Imported afterwards so they aren't re-queued.
+            // Files iOS put in Documents/Inbox become the local copy in Imported (so they're never re-queued);
+            // files opened in place from other apps are copied there.
             let inbox = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Inbox").standardizedFileURL.path
-            enqueueImport([url], force: false, moveAfter: url.standardizedFileURL.path.hasPrefix(inbox))
+            enqueueImport([url], force: false, localCopy: url.standardizedFileURL.path.hasPrefix(inbox) ? .move : .copy)
             selectedTab = .connect
             return
         }

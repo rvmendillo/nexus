@@ -10,6 +10,8 @@ public struct ImportProgress: Sendable {
 public struct ImportOptions: Sendable {
     public var forceRescan = false
     public var maxJSONBytes: Int64 = 400 * 1024 * 1024
+    /// JSON files larger than this whose top level is an array are parsed in slices (bounded memory).
+    public var chunkedJSONBytes: Int = 48 * 1024 * 1024
     public init(forceRescan: Bool = false) { self.forceRescan = forceRescan }
 }
 
@@ -214,6 +216,15 @@ public final class ImportEngine: @unchecked Sendable {
         throw ImportError.unreadable(entryPath)
     }
 
+    /// Releases temporary Foundation objects after each slice on Apple platforms.
+    static func drainingAutoreleasePool<T>(_ body: () throws -> T) rethrows -> T {
+        #if canImport(ObjectiveC)
+        return try autoreleasepool { try body() }
+        #else
+        return try body()
+        #endif
+    }
+
     // MARK: Entry listing
 
     private func listEntries(url: URL, isDirectory: Bool) throws -> [Entry] {
@@ -332,6 +343,17 @@ public final class ImportEngine: @unchecked Sendable {
                     TwitterParser.parse(file: file, data: data, context: &context, sink: sink)
                 }
                 return
+            }
+            if data.count > options.chunkedJSONBytes {
+                // Huge top-level arrays (Google My Activity, Spotify history…) are parsed in slices to cap memory.
+                var ctx = context
+                let handled = try JSONArrayChunker.forEachChunk(data) { chunk in
+                    try ImportEngine.drainingAutoreleasePool {
+                        let root = try J.parse(chunk)
+                        try dispatchJSON(root, path: entry.path, lowerPath: lowerPath, file: file, context: &ctx, sink: sink)
+                    }
+                }
+                if handled { context = ctx; return }
             }
             let root = try J.parse(data)
             try dispatchJSON(root, path: entry.path, lowerPath: lowerPath, file: file, context: &context, sink: sink)
