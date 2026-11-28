@@ -27,7 +27,7 @@ public enum TextUtils {
         s = s.replacingOccurrences(of: "(?i)<br\\s*/?>|</p>|</div>|</li>|</tr>|</h[1-6]>", with: "\n", options: .regularExpression)
         s = s.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
         s = decodeEntities(s)
-        s = s.replacingOccurrences(of: "[ \\t\\u{00A0}]+", with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: "[ \\t\\x{00A0}]+", with: " ", options: .regularExpression)
         s = s.replacingOccurrences(of: "\\n\\s*\\n+", with: "\n", options: .regularExpression)
         return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }

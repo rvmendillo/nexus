@@ -363,18 +363,37 @@ public final class VaultStore: @unchecked Sendable {
 
     // MARK: Identity
 
-    /// Marks messages/comments written by the user (by any of their names) as self-authored.
+    /// Recomputes which messages the user wrote, from their names/aliases (case- and accent-insensitive).
     public func applyIdentity(aliases: [String]) throws {
-        let keys = Set(aliases.map(TextUtils.personKey).filter { !$0.isEmpty })
+        let keys = Set((aliases + ["You"]).map(TextUtils.personKey).filter { !$0.isEmpty })
         try writer.write { db in
-            let rows = try Row.fetchAll(db, sql: "SELECT DISTINCT actor FROM item WHERE actor IS NOT NULL AND kind IN ('message','comment','post','email')")
+            let rows = try Row.fetchAll(db, sql: "SELECT DISTINCT actor FROM item WHERE actor IS NOT NULL AND kind IN ('message','email')")
             let selfActors = rows.compactMap { $0["actor"] as String? }.filter { keys.contains(TextUtils.personKey($0)) }
-            try db.execute(sql: "UPDATE item SET isSelf = 0 WHERE kind IN ('message','email') AND actor IS NOT NULL AND isSelf IS NOT 1")
+            try db.execute(sql: "UPDATE item SET isSelf = 0 WHERE kind = 'message' AND actor IS NOT NULL")
             for chunk in stride(from: 0, to: selfActors.count, by: 300) {
                 let slice = Array(selfActors[chunk..<min(chunk + 300, selfActors.count)])
-                try db.execute(sql: "UPDATE item SET isSelf = 1 WHERE actor IN (\(Array(repeating: "?", count: slice.count).joined(separator: ",")))",
+                try db.execute(sql: "UPDATE item SET isSelf = 1 WHERE kind IN ('message','email') AND actor IN (\(Array(repeating: "?", count: slice.count).joined(separator: ",")))",
                                arguments: StatementArguments(slice))
             }
+        }
+        try refreshConversationStats()
+    }
+
+    public struct ActorStat: Sendable, Hashable, Codable {
+        public var name: String
+        public var threads: Int
+        public var messages: Int
+    }
+
+    /// People who appear as message authors, with how many distinct threads they appear in.
+    public func actorStats(limit: Int = 30) throws -> (stats: [ActorStat], totalThreads: Int) {
+        try writer.read { db in
+            let total = try Int.fetchOne(db, sql: "SELECT count(DISTINCT threadId) FROM item WHERE kind = 'message'") ?? 0
+            let stats = try Row.fetchAll(db, sql: """
+                SELECT actor, count(DISTINCT threadId) AS t, count(*) AS n FROM item
+                WHERE kind = 'message' AND actor IS NOT NULL GROUP BY actor ORDER BY t DESC, n DESC LIMIT ?
+                """, arguments: [limit]).map { ActorStat(name: $0["actor"], threads: $0["t"], messages: $0["n"]) }
+            return (stats, total)
         }
     }
 
