@@ -42,6 +42,12 @@ final class TwinViewModel: ObservableObject {
     @Published var loading = true
     @Published var mode: Mode = .realistic
     @Published var input = ""
+    @Published var speakReplies = false
+    /// A stable, per-person voice pitch so different twins sound different.
+    var voicePitch: Float {
+        let h = name.unicodeScalars.reduce(UInt32(7)) { $0 &* 31 &+ $1.value }
+        return 0.85 + Float(h % 40) / 100
+    }
     let name: String
     let isSelf: Bool
     private var history: [ChatTurn] = []
@@ -76,8 +82,16 @@ final class TwinViewModel: ObservableObject {
                 turns.append(.user(text))
                 var sampling = LlamaEngine.Sampling.creative
                 sampling.maxTokens = max(60, min(220, Int(style.averageWords * 6 * max(1, style.burstSize))))
-                let raw = (try? await AIHub.shared.complete(system: turns[0].content, prompt: AIHub.flatten(Array(turns.dropFirst())), purpose: .twin, sampling: sampling)) ?? ""
-                let cleaned = raw.components(separatedBy: "\nUser:").first?.replacingOccurrences(of: "Assistant:", with: "") ?? raw
+                // Real past exchanges go in as genuine chat turns, so the model imitates the rhythm, not a transcript.
+                var raw = ""
+                do {
+                    for try await piece in AIHub.shared.generate(turns, purpose: .twin, sampling: sampling) { raw += piece }
+                } catch {
+                    raw = ""
+                }
+                let cleaned = (raw.components(separatedBy: "\nUser:").first ?? raw)
+                    .replacingOccurrences(of: "Assistant:", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
                 replies = PersonaAnalyzer.stylize(cleaned.isEmpty ? (examples.first?.reply.joined(separator: "\n") ?? "…") : cleaned, style: style, seed: bubbles.count)
             } else {
                 let best = PersonaAnalyzer.similarExchanges(style, to: text, limit: 5)
@@ -91,6 +105,7 @@ final class TwinViewModel: ObservableObject {
                 let delay = min(2.8, 0.5 + Double(r.count) * 0.035)
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 bubbles.append(Bubble(fromTwin: true, text: r))
+                if speakReplies { Speaker.shared.enqueue(r, rate: 0.52, pitch: voicePitch) }
                 Haptics.soft()
             }
             typing = false
@@ -166,6 +181,7 @@ struct TwinChatView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Mode", selection: $vm.mode) { ForEach(TwinViewModel.Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                    Toggle(isOn: $vm.speakReplies) { Label("Speak replies", systemImage: "speaker.wave.2.fill") }
                     Button { showStyle = true } label: { Label("Texting style", systemImage: "person.text.rectangle") }
                     Button { vm.bubbles = [] } label: { Label("Clear", systemImage: "trash") }
                 } label: { Image(systemName: "slider.horizontal.3") }

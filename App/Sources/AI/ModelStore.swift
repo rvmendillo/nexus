@@ -26,6 +26,8 @@ final class ModelStore: ObservableObject {
 
     @Published private(set) var states: [String: InstallState] = [:]
     @Published private(set) var customModels: [ModelSpec] = []
+    /// Name of a GGUF currently being copied in from Files, for progress UI.
+    @Published private(set) var importingName: String?
     @Published var lanes: Int = UserDefaults.standard.object(forKey: "models.lanes") as? Int ?? 6 {
         didSet { UserDefaults.standard.set(lanes, forKey: "models.lanes") }
     }
@@ -51,7 +53,8 @@ final class ModelStore: ObservableObject {
     }
 
     var allModels: [ModelSpec] { ModelCatalog.presets + customModels }
-    var installedModels: [ModelSpec] { allModels.filter { isInstalled($0) } }
+    /// Cheap (no disk access): derived from `states`, which `refresh()`/downloads/imports keep current.
+    var installedModels: [ModelSpec] { allModels.filter { states[$0.id] == .installed } }
     var isDownloadingAnything: Bool { states.values.contains { if case .downloading = $0 { return true } else { return false } } }
 
     func spec(_ id: String) -> ModelSpec? { allModels.first { $0.id == id } }
@@ -207,32 +210,30 @@ final class ModelStore: ObservableObject {
 
     // MARK: Import / custom
 
-    /// Copies a GGUF picked from Files into NEXUS. An optional projector (mmproj) enables vision.
-    func importGGUF(from url: URL, projector: URL? = nil) throws -> ModelSpec {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    /// Copies a GGUF picked from Files into NEXUS (off the main thread). An optional projector (mmproj) enables vision.
+    func importGGUF(from url: URL, projector: URL? = nil) async throws -> ModelSpec {
         let name = url.deletingPathExtension().lastPathComponent
         let id = "custom-" + String(StableHashLite.hex(name).prefix(10))
-        var spec = ModelSpec(id: id, name: name, publisher: "Imported", parameters: "?", quant: "GGUF", repo: "local", file: url.lastPathComponent,
-                             bytes: 0, sha256: "", mmprojFile: projector?.lastPathComponent, mmprojBytes: nil, mmprojSHA256: nil,
+        let file = url.lastPathComponent
+        let dir = root.appendingPathComponent(id, isDirectory: true)
+        importingName = name
+        defer { importingName = nil }
+        let bytes = try await Task.detached(priority: .userInitiated) { () -> Int64 in
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appendingPathComponent(file)
+            try? FileManager.default.removeItem(at: dest)
+            _ = try AppState.stage(url, to: dest)
+            if let projector {
+                let pdest = dir.appendingPathComponent(projector.lastPathComponent)
+                try? FileManager.default.removeItem(at: pdest)
+                _ = try AppState.stage(projector, to: pdest)
+            }
+            return Int64((try? dest.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }.value
+        let spec = ModelSpec(id: id, name: name, publisher: "Imported", parameters: "?", quant: "GGUF", repo: "local", file: file,
+                             bytes: bytes, sha256: "", mmprojFile: projector?.lastPathComponent, mmprojBytes: nil, mmprojSHA256: nil,
                              capabilities: projector == nil ? [.text] : [.text, .vision], tier: .recommended, contextLength: 4096,
                              summary: "Imported from Files.", license: "Unknown", isCustom: true)
-        let dir = directory(for: spec)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let dest = dir.appendingPathComponent(spec.file)
-        try? FileManager.default.removeItem(at: dest)
-        try FileManager.default.copyItem(at: url, to: dest)
-        if let projector {
-            let ps = projector.startAccessingSecurityScopedResource()
-            defer { if ps { projector.stopAccessingSecurityScopedResource() } }
-            let pdest = dir.appendingPathComponent(projector.lastPathComponent)
-            try? FileManager.default.removeItem(at: pdest)
-            try FileManager.default.copyItem(at: projector, to: pdest)
-        }
-        spec = ModelSpec(id: spec.id, name: spec.name, publisher: spec.publisher, parameters: spec.parameters, quant: spec.quant, repo: spec.repo,
-                         file: spec.file, bytes: Int64((try? dest.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0), sha256: "",
-                         mmprojFile: spec.mmprojFile, mmprojBytes: nil, mmprojSHA256: nil, capabilities: spec.capabilities, tier: spec.tier,
-                         contextLength: spec.contextLength, summary: spec.summary, license: spec.license, isCustom: true)
         customModels.removeAll { $0.id == spec.id }
         customModels.append(spec)
         persistCustom()

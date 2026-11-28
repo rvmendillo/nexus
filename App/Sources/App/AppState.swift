@@ -20,6 +20,7 @@ final class AppState: ObservableObject {
         var detail: String = ""
         var summary: ImportSummary?
         var error: String?
+        var force: Bool = false
         var url: URL
         static func == (a: ImportJob, b: ImportJob) -> Bool { a.id == b.id && a.phase == b.phase && a.fraction == b.fraction && a.error == b.error && a.summary?.fingerprint == b.summary?.fingerprint }
     }
@@ -40,6 +41,8 @@ final class AppState: ObservableObject {
     private(set) var library: FileLibrary!
     private var analysisTask: Task<Void, Never>?
     private var importQueue: Task<Void, Never>?
+    /// Source paths currently being copied in, so a quick re-scan never queues the same file twice.
+    private var stagingSources: Set<String> = []
 
     var userFirstName: String? { identityAliases.first.flatMap { $0.split(separator: " ").first.map(String.init) } }
     var hasData: Bool { itemCount > 0 }
@@ -118,29 +121,53 @@ final class AppState: ObservableObject {
     // MARK: Imports
 
     func enqueueImport(_ urls: [URL], force: Bool, silent: Bool = false, moveAfter: Bool = false) {
-        var local: [URL] = []
         let staging = FileManager.default.temporaryDirectory.appendingPathComponent("nexus-staging", isDirectory: true)
         try? FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        var queued: [ImportJob] = []
         for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            var isDir: ObjCBool = false
-            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
-            let dest = staging.appendingPathComponent(String(UUID().uuidString.prefix(8)) + "-" + url.lastPathComponent)
-            do {
-                try FileManager.default.copyItem(at: url, to: dest)
-                local.append(dest)
-                if moveAfter { archiveImported(url) }
-            } catch {
-                importJobs.append(ImportJob(name: url.lastPathComponent, phase: "Failed", error: "Couldn't read the file: \(error.localizedDescription)", url: url))
+            let key = url.standardizedFileURL.path
+            guard !stagingSources.contains(key) else { continue }
+            stagingSources.insert(key)
+            queued.append(ImportJob(name: url.lastPathComponent, phase: "Copying", force: force, url: url))
+        }
+        guard !queued.isEmpty else { return }
+        importJobs.append(contentsOf: queued)
+        // Copy off the main thread: picked files can be large or still downloading from iCloud.
+        Task {
+            for job in queued {
+                let source = job.url
+                let dest = staging.appendingPathComponent(String(UUID().uuidString.prefix(8)) + "-" + source.lastPathComponent)
+                let outcome = await Task.detached(priority: .userInitiated) { () -> Result<URL, Error> in
+                    Result { try AppState.stage(source, to: dest) }
+                }.value
+                stagingSources.remove(source.standardizedFileURL.path)
+                guard let i = importJobs.firstIndex(where: { $0.id == job.id }) else { continue }
+                switch outcome {
+                case .success(let local):
+                    importJobs[i].url = local
+                    importJobs[i].phase = "Waiting"
+                    if moveAfter { archiveImported(source) }
+                case .failure(let error):
+                    importJobs[i].phase = "Failed"
+                    importJobs[i].error = "Couldn't read the file: \(error.localizedDescription)"
+                }
+                runImportQueue()
             }
-            _ = isDir
         }
-        for url in local {
-            let name = String(url.lastPathComponent.drop { $0 != "-" }.dropFirst())
-            importJobs.append(ImportJob(name: name.isEmpty ? url.lastPathComponent : name, url: url))
+    }
+
+    /// Copies a picked or opened file (or folder) into the sandbox, coordinating with iCloud/File Provider
+    /// so files that aren't downloaded yet are fetched first.
+    nonisolated static func stage(_ url: URL, to dest: URL) throws -> URL {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        var coordinationError: NSError?
+        var copyError: Error?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
+            do { try FileManager.default.copyItem(at: readable, to: dest) } catch { copyError = error }
         }
-        runImportQueue(force: force)
+        if let error = coordinationError ?? copyError { throw error }
+        return dest
     }
 
     private func archiveImported(_ url: URL) {
@@ -154,11 +181,11 @@ final class AppState: ObservableObject {
 
     func rescan(_ job: ImportJob) {
         pendingReimport = nil
-        importJobs.append(ImportJob(name: job.name, url: job.url))
-        runImportQueue(force: true)
+        importJobs.append(ImportJob(name: job.name, force: true, url: job.url))
+        runImportQueue()
     }
 
-    private func runImportQueue(force: Bool) {
+    private func runImportQueue() {
         guard importQueue == nil else { return }
         importQueue = Task {
             while let index = importJobs.firstIndex(where: { $0.phase == "Waiting" }) {
@@ -168,7 +195,7 @@ final class AppState: ObservableObject {
                 importJobs[index].phase = "Starting"
                 do {
                     let summary = try await Task.detached(priority: .userInitiated) {
-                        try engine.run(url: job.url, options: ImportOptions(forceRescan: force)) { p in
+                        try engine.run(url: job.url, options: ImportOptions(forceRescan: job.force)) { p in
                             Task { @MainActor in
                                 guard let i = AppState.shared.importJobs.firstIndex(where: { $0.id == id }) else { return }
                                 AppState.shared.importJobs[i].phase = p.phase

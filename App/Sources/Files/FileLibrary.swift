@@ -36,8 +36,10 @@ final class FileLibrary: ObservableObject {
         let ext = source.pathExtension.lowercased()
         let rel = "\(digest.prefix(16)).\(ext.isEmpty ? "bin" : ext)"
         let dest = root.appendingPathComponent(rel)
-        try? FileManager.default.removeItem(at: dest)
-        try FileManager.default.copyItem(at: source, to: dest)
+        try await Task.detached(priority: .userInitiated) {
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.copyItem(at: source, to: dest)
+        }.value
         let size = Int64((try? dest.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         let created = (try? source.resourceValues(forKeys: [.creationDateKey]).creationDate)?.timeIntervalSince1970
         var record = LibraryFile(id: digest, name: source.lastPathComponent, ext: ext, kind: FileKind.from(extension: ext), size: size, relativePath: rel, createdAt: created)

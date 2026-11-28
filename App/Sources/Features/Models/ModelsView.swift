@@ -33,6 +33,13 @@ struct ModelsView: View {
                     HStack { ForEach(filters, id: \.self) { f in Button { filter = f } label: { Chip(text: f, selected: filter == f) } } }
                 }
                 ForEach(shown) { spec in ModelCard(spec: spec, onDelete: { confirmDelete = spec }, onError: { error = $0 }) }
+                if let importing = models.importingName {
+                    HStack(spacing: 10) {
+                        ProgressView().tint(Theme.cyan)
+                        Text("Copying \(importing) into NEXUS…").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                    }
+                    .glassCard()
+                }
                 HStack {
                     Button { showImport = true } label: { Label("Import GGUF from Files", systemImage: "square.and.arrow.down") }
                     Spacer()
@@ -58,7 +65,9 @@ struct ModelsView: View {
             let model = urls.first { !$0.lastPathComponent.lowercased().contains("mmproj") } ?? urls.first
             let projector = urls.first { $0.lastPathComponent.lowercased().contains("mmproj") }
             if let model {
-                do { _ = try models.importGGUF(from: model, projector: projector) } catch { self.error = error.localizedDescription }
+                Task {
+                    do { _ = try await models.importGGUF(from: model, projector: projector) } catch { self.error = error.localizedDescription }
+                }
             }
         }
         .sheet(isPresented: $showHF) { AddHuggingFaceSheet().presentationDetents([.medium]) }

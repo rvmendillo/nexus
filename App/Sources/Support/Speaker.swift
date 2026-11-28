@@ -17,7 +17,13 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     func speak(_ text: String, rate: Float = 0.47, pitch: Float = 1.05) {
         stop()
+        enqueue(text, rate: rate, pitch: pitch)
+    }
+
+    /// Speaks after anything already queued (chat bursts arrive as several short messages).
+    func enqueue(_ text: String, rate: Float = 0.5, pitch: Float = 1.0) {
         let clean = text.replacingOccurrences(of: "[*_#`>]", with: "", options: .regularExpression)
+        guard !clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let u = AVSpeechUtterance(string: clean)
         u.rate = rate
         u.pitchMultiplier = pitch

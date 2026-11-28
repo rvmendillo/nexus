@@ -3,10 +3,12 @@ import NexusKit
 @testable import NEXUS
 
 final class AppSmokeTests: XCTestCase {
+    @MainActor
     func testCoreVersionIsLinked() {
         XCTAssertFalse(NexusKitInfo.version.isEmpty)
     }
 
+    @MainActor
     func testModelCatalogIsConsistent() {
         let ids = ModelCatalog.presets.map { $0.id }
         XCTAssertEqual(Set(ids).count, ids.count, "duplicate model ids")
@@ -19,6 +21,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertNotNil(ModelCatalog.preset(ModelCatalog.defaultChatModelID))
     }
 
+    @MainActor
     func testFitKeepsSystemPromptAndNewestTurns() {
         let turns: [ChatTurn] = [.system("S")] + (0..<20).map { .user(String(repeating: "x", count: 500) + "\($0)") }
         let fitted = AIHub.fit(turns, maxCharacters: 2_000)
@@ -27,6 +30,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertLessThanOrEqual(fitted.map { $0.content.count }.reduce(0, +), 2_600)
     }
 
+    @MainActor
     func testRGBConversion() {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 20))
         let img = renderer.image { ctx in UIColor.red.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 40, height: 20)) }
@@ -36,6 +40,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertGreaterThan(rgb!.pixels[0], 200)
     }
 
+    @MainActor
     func testMarkdownBlocksRender() {
         _ = MarkdownText(text: "# Title\n- a\n- b\n1. one\n```\ncode\n```\n> quote\nplain **bold**").body
     }

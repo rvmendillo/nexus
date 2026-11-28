@@ -100,7 +100,8 @@ final class AIHub: ObservableObject {
             let reduced = Int64(Double(spec.totalBytes) * 1.08) + Int64(context) * 120_000
             if reduced > free + 300_000_000 && free > 0 { throw AIError.insufficientMemory(spec.name) }
         } else if free < 3_500_000_000 {
-            context = min(context, 4_096)
+            // Small models leave room for a longer conversation window; big ones keep 4K.
+            context = min(context, spec.totalBytes < 2_000_000_000 ? 8_192 : 4_096)
         }
         let path = ModelStore.shared.modelURL(spec).path
         let mmproj = ModelStore.shared.mmprojURL(spec)?.path
@@ -183,10 +184,20 @@ final class AIHub: ObservableObject {
                     }
                     let engine = try await load(id)
                     let budget = max(1_500, (engine.info.contextLength - sampling.maxTokens - 300) * 3)
-                    let fitted = AIHub.fit(turns, maxCharacters: budget)
-                    for try await piece in engine.stream(turns: fitted, images: images, sampling: sampling) {
-                        if Task.isCancelled { break }
-                        continuation.yield(piece)
+                    var fitted = AIHub.fit(turns, maxCharacters: budget)
+                    var shrink = 1
+                    while true {
+                        do {
+                            for try await piece in engine.stream(turns: fitted, images: images, sampling: sampling) {
+                                if Task.isCancelled { break }
+                                continuation.yield(piece)
+                            }
+                            break
+                        } catch LlamaEngineError.promptTooLong where shrink < 4 {
+                            // Dense text (emoji, CJK, code) tokenizes heavier than estimated: trim harder and retry.
+                            shrink *= 2
+                            fitted = AIHub.fit(turns, maxCharacters: max(800, budget / shrink))
+                        }
                     }
                     continuation.finish()
                 } catch {

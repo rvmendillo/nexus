@@ -2,31 +2,55 @@ import SwiftUI
 import NexusKit
 
 /// Force-directed layout state (world coordinates, origin at the centre).
+/// Bodies live in flat arrays indexed like `nodes`, so a frame's physics is cheap even for big graphs.
 final class GraphSimulation: ObservableObject {
     struct Body { var p: CGPoint; var v: CGVector; var pinned: Bool; var radius: CGFloat }
+    private struct Link { let a: Int; let b: Int; let target: CGFloat; let k: CGFloat }
+
     var tick = 0
-    private(set) var bodies: [String: Body] = [:]
     private(set) var nodes: [GraphNode] = []
     private(set) var nodeById: [String: GraphNode] = [:]
     private(set) var edges: [GraphEdge] = []
     private(set) var neighbors: [String: Set<String>] = [:]
+    /// Smallest first, so big hubs are drawn on top.
+    private(set) var drawOrder: [GraphNode] = []
+    private var index: [String: Int] = [:]
+    private var bodies: [Body] = []
+    private var links: [Link] = []
+    private var fx: [CGFloat] = []
+    private var fy: [CGFloat] = []
     private var alpha: CGFloat = 1
 
     func load(_ graph: KnowledgeGraph) {
         nodes = graph.nodes
         edges = graph.edges
         nodeById = Dictionary(graph.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        index = [:]
+        for (i, n) in nodes.enumerated() where index[n.id] == nil { index[n.id] = i }
         neighbors = [:]
         for e in edges { neighbors[e.source, default: []].insert(e.target); neighbors[e.target, default: []].insert(e.source) }
+        drawOrder = nodes.sorted { $0.weight < $1.weight }
         var rng = SplitMix(seed: 11)
-        bodies = [:]
+        var placed: [Body] = []
+        placed.reserveCapacity(nodes.count)
         for (i, n) in nodes.enumerated() {
             let angle = Double(i) * 2.399963
-            let dist = n.kind == .me ? 0 : 60 + Double(i) * 6
-            let jitter = rng.next() * 10
-            bodies[n.id] = Body(p: CGPoint(x: cos(angle) * (dist + jitter), y: sin(angle) * (dist + jitter)), v: .zero,
-                                pinned: n.kind == .me, radius: GraphSimulation.radius(for: n))
+            let dist: Double = n.kind == .me ? 0 : 60 + Double(i) * 6
+            let jitter: Double = rng.next() * 10
+            let p = CGPoint(x: cos(angle) * (dist + jitter), y: sin(angle) * (dist + jitter))
+            placed.append(Body(p: p, v: .zero, pinned: n.kind == .me, radius: GraphSimulation.radius(for: n)))
         }
+        bodies = placed
+        var resolved: [Link] = []
+        for e in edges {
+            guard let a = index[e.source], let b = index[e.target], a != b else { continue }
+            let toMe = e.source == "me" || e.target == "me"
+            let target: CGFloat = toMe ? 150 - CGFloat(e.weight) * 60 : 85
+            resolved.append(Link(a: a, b: b, target: target, k: 0.02 + CGFloat(e.weight) * 0.03))
+        }
+        links = resolved
+        fx = Array(repeating: 0, count: nodes.count)
+        fy = Array(repeating: 0, count: nodes.count)
         alpha = 1
     }
 
@@ -45,63 +69,62 @@ final class GraphSimulation: ObservableObject {
 
     /// One simulation step: repulsion between all nodes, springs along edges, gentle gravity.
     func step() {
-        guard alpha > 0.005, !nodes.isEmpty else { return }
-        let ids = nodes.map { $0.id }
-        var force: [String: CGVector] = [:]
-        for i in 0..<ids.count {
-            guard let a = bodies[ids[i]] else { continue }
-            for j in (i + 1)..<ids.count {
-                guard let b = bodies[ids[j]] else { continue }
+        let count = bodies.count
+        guard alpha > 0.005, count > 0, fx.count == count else { return }
+        for i in 0..<count { fx[i] = 0; fy[i] = 0 }
+        for i in 0..<count {
+            let a = bodies[i]
+            var j = i + 1
+            while j < count {
+                let b = bodies[j]
                 var dx = a.p.x - b.p.x, dy = a.p.y - b.p.y
                 var d2 = dx * dx + dy * dy
                 if d2 < 1 { dx = 1; dy = 0.5; d2 = 1.25 }
-                let d = sqrt(d2)
+                let d = d2.squareRoot()
                 let minDist = a.radius + b.radius + 18
                 var f = 2_600 / d2
                 if d < minDist { f += (minDist - d) * 0.4 }
-                let fx = dx / d * f, fy = dy / d * f
-                force[ids[i], default: .zero].dx += fx; force[ids[i], default: .zero].dy += fy
-                force[ids[j], default: .zero].dx -= fx; force[ids[j], default: .zero].dy -= fy
+                let px = dx / d * f, py = dy / d * f
+                fx[i] += px; fy[i] += py
+                fx[j] -= px; fy[j] -= py
+                j += 1
             }
         }
-        for e in edges {
-            guard let a = bodies[e.source], let b = bodies[e.target] else { continue }
-            let dx = b.p.x - a.p.x, dy = b.p.y - a.p.y
-            let d = max(1, sqrt(dx * dx + dy * dy))
-            let target: CGFloat = e.source == "me" || e.target == "me" ? 150 - CGFloat(e.weight) * 60 : 85
-            let k: CGFloat = 0.02 + CGFloat(e.weight) * 0.03
-            let f = (d - target) * k
-            force[e.source, default: .zero].dx += dx / d * f; force[e.source, default: .zero].dy += dy / d * f
-            force[e.target, default: .zero].dx -= dx / d * f; force[e.target, default: .zero].dy -= dy / d * f
+        for l in links {
+            let a = bodies[l.a].p, b = bodies[l.b].p
+            let dx = b.x - a.x, dy = b.y - a.y
+            let d = max(1, (dx * dx + dy * dy).squareRoot())
+            let f = (d - l.target) * l.k
+            fx[l.a] += dx / d * f; fy[l.a] += dy / d * f
+            fx[l.b] -= dx / d * f; fy[l.b] -= dy / d * f
         }
-        for id in ids {
-            guard var b = bodies[id], !b.pinned else { continue }
-            let f = force[id] ?? .zero
-            b.v.dx = (b.v.dx + (f.dx - b.p.x * 0.004) * alpha) * 0.82
-            b.v.dy = (b.v.dy + (f.dy - b.p.y * 0.004) * alpha) * 0.82
-            let speed = sqrt(b.v.dx * b.v.dx + b.v.dy * b.v.dy)
+        for i in 0..<count where !bodies[i].pinned {
+            var b = bodies[i]
+            b.v.dx = (b.v.dx + (fx[i] - b.p.x * 0.004) * alpha) * 0.82
+            b.v.dy = (b.v.dy + (fy[i] - b.p.y * 0.004) * alpha) * 0.82
+            let speed = (b.v.dx * b.v.dx + b.v.dy * b.v.dy).squareRoot()
             if speed > 40 { b.v.dx *= 40 / speed; b.v.dy *= 40 / speed }
             b.p.x += b.v.dx; b.p.y += b.v.dy
-            bodies[id] = b
+            bodies[i] = b
         }
         alpha *= 0.985
         tick &+= 1
     }
 
     func move(_ id: String, to p: CGPoint) {
-        guard var b = bodies[id] else { return }
-        b.p = p; b.v = .zero; b.pinned = true
-        bodies[id] = b
+        guard let i = index[id] else { return }
+        bodies[i].p = p
+        bodies[i].v = .zero
+        bodies[i].pinned = true
         reheat()
     }
 
     func release(_ id: String) {
-        guard id != "me", var b = bodies[id] else { return }
-        b.pinned = false
-        bodies[id] = b
+        guard id != "me", let i = index[id] else { return }
+        bodies[i].pinned = false
     }
 
-    func position(_ id: String) -> CGPoint? { bodies[id]?.p }
+    func position(_ id: String) -> CGPoint? { index[id].map { bodies[$0].p } }
 }
 
 struct KnowledgeGraphView: View {
@@ -210,16 +233,18 @@ struct KnowledgeGraphView: View {
             }
         }
         // Nodes, smallest first so big hubs sit on top
-        for n in sim.nodes.sorted(by: { $0.weight < $1.weight }) where visible(n) {
+        for n in sim.drawOrder where visible(n) {
             guard let p = sim.position(n.id) else { continue }
             let s = screen(p, size)
             let r = GraphSimulation.radius(for: n) * max(0.6, min(scale, 1.8))
             let dimmed = highlightID != nil && highlightID != n.id && !neigh.contains(n.id)
             let matched = !q.isEmpty && n.label.lowercased().contains(q)
             let c = color(n)
-            var glow = ctx
-            glow.addFilter(.blur(radius: r * 0.8))
-            glow.fill(Path(ellipseIn: CGRect(x: s.x - r * 1.3, y: s.y - r * 1.3, width: r * 2.6, height: r * 2.6)), with: .color(c.opacity(dimmed ? 0.05 : (matched ? 0.9 : 0.35))))
+            // Soft halo as a radial gradient (a per-node blur filter is far too expensive at 60 fps).
+            let halo = r * 2.1
+            let glowAlpha: Double = dimmed ? 0.05 : (matched ? 0.9 : 0.4)
+            ctx.fill(Path(ellipseIn: CGRect(x: s.x - halo, y: s.y - halo, width: halo * 2, height: halo * 2)),
+                     with: .radialGradient(Gradient(colors: [c.opacity(glowAlpha), c.opacity(0)]), center: s, startRadius: r * 0.5, endRadius: halo))
             let rect = CGRect(x: s.x - r, y: s.y - r, width: r * 2, height: r * 2)
             if n.kind == .domain {
                 ctx.stroke(Path(ellipseIn: rect), with: .color(c.opacity(dimmed ? 0.2 : 0.85)), lineWidth: 2)

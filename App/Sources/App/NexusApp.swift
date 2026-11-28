@@ -39,10 +39,14 @@ extension AppState {
     func handleOpenURL(_ url: URL) {
         if url.isFileURL {
             if url.pathExtension.lowercased() == "gguf" {
-                if let spec = try? ModelStore.shared.importGGUF(from: url) { toast = "Imported \(spec.name) to AI Models" }
+                Task {
+                    if let spec = try? await ModelStore.shared.importGGUF(from: url) { toast = "Imported \(spec.name) to AI Models" }
+                }
                 return
             }
-            enqueueImport([url], force: false)
+            // Files iOS copied into Documents/Inbox are moved to Imported afterwards so they aren't re-queued.
+            let inbox = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Inbox").standardizedFileURL.path
+            enqueueImport([url], force: false, moveAfter: url.standardizedFileURL.path.hasPrefix(inbox))
             selectedTab = .connect
             return
         }

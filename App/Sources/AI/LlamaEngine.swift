@@ -348,12 +348,15 @@ final class LlamaEngine: @unchecked Sendable {
         var filter = StreamingOutputFilter(stops: info.format.stopStrings)
         var utf8 = UTF8Accumulator()
         var generated = 0
+        // Raw bytes of every token that made it into the KV cache, so `cachedText` mirrors `cached` exactly.
+        var decodedBytes: [UInt8] = []
 
         while generated < sampling.maxTokens && nPast < nCtx - 1 {
             if cancel.isCancelled { break }
             let token = llama_sampler_sample(sampler, ctx, -1)
             if llama_vocab_is_eog(vocab, token) { break }
-            let text = utf8.append(piece(token, vocab: vocab))
+            let bytes = piece(token, vocab: vocab)
+            let text = utf8.append(bytes)
             if !text.isEmpty {
                 let visible = filter.feed(text)
                 if !visible.isEmpty { emit(visible) }
@@ -362,10 +365,14 @@ final class LlamaEngine: @unchecked Sendable {
             try decode([token], startPos: nPast, cancel: cancel)
             if cacheValid {
                 cached.append(token)
-                cachedText += text
+                decodedBytes += bytes
             }
             nPast += 1
             generated += 1
+        }
+        if cacheValid, !cachedText.isEmpty {
+            // Invalid/partial UTF-8 can't be matched as text next turn; fall back to token-prefix reuse.
+            if let generatedText = String(bytes: decodedBytes, encoding: .utf8) { cachedText += generatedText } else { cachedText = "" }
         }
         let rest = filter.feed(utf8.flush()) + filter.finish()
         if !rest.isEmpty { emit(rest) }

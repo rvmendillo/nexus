@@ -15,6 +15,7 @@ struct ChatView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var preview: LibraryFile?
     @State private var showModels = false
+    @State private var sentInitial = false
     @FocusState private var focused: Bool
 
     let suggestions = ["What stands out most in my data?", "Describe my personality honestly", "Who am I closest to, and how has it changed?", "What should I focus on this year?", "What are my strengths and blind spots?", "Summarize my last few months"]
@@ -68,18 +69,17 @@ struct ChatView: View {
             }
         }
         .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
             Task {
                 for item in items {
-                    if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data), let f = try? await app.library.add(image: img, name: "Photo-\(Int(Date().timeIntervalSince1970))") {
-                        vm.attach([f])
-                    }
+                    if let f = await PickedMedia.addToLibrary(item, library: app.library) { vm.attach([f]) }
                 }
                 photoItems = []
             }
         }
         .onAppear {
             vm.loadSessions()
-            if let q = initialQuestion { vm.newChat(); vm.send(q) }
+            if let q = initialQuestion, !sentInitial { sentInitial = true; vm.newChat(); vm.send(q) }
             consumeLaunch()
         }
         .onChange(of: launch.pending) { _, _ in consumeLaunch() }
@@ -268,5 +268,37 @@ struct TypingDots: View {
                 }
             }
         }
+    }
+}
+
+/// Brings a Photos pick into the NEXUS library as the original file (keeps HEIC/EXIF; videos as movies).
+enum PickedMedia {
+    struct Movie: Transferable {
+        let url: URL
+        static var transferRepresentation: some TransferRepresentation {
+            FileRepresentation(contentType: .movie) { movie in
+                SentTransferredFile(movie.url)
+            } importing: { received in
+                let dest = FileManager.default.temporaryDirectory.appendingPathComponent("Video-\(UUID().uuidString.prefix(6)).\(received.file.pathExtension.isEmpty ? "mov" : received.file.pathExtension)")
+                try? FileManager.default.removeItem(at: dest)
+                try FileManager.default.copyItem(at: received.file, to: dest)
+                return Movie(url: dest)
+            }
+        }
+    }
+
+    @MainActor
+    static func addToLibrary(_ item: PhotosPickerItem, library: FileLibrary) async -> LibraryFile? {
+        if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
+            guard let movie = try? await item.loadTransferable(type: Movie.self) else { return nil }
+            defer { try? FileManager.default.removeItem(at: movie.url) }
+            return try? await library.add(movie.url)
+        }
+        guard let data = try? await item.loadTransferable(type: Data.self) else { return nil }
+        let ext = item.supportedContentTypes.first(where: { $0.conforms(to: .image) })?.preferredFilenameExtension ?? "jpg"
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("Photo-\(UUID().uuidString.prefix(6)).\(ext)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        guard (try? data.write(to: tmp)) != nil else { return nil }
+        return try? await library.add(tmp)
     }
 }

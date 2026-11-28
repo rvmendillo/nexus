@@ -3,6 +3,7 @@ import XCTest
 final class LaunchSmokeTests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
+    @MainActor
     func testLaunchShowsHomeAndAllTabsOpen() {
         let app = XCUIApplication()
         app.launchArguments += ["-ui-testing"]

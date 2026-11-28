@@ -115,16 +115,29 @@ final class ChatViewModel: ObservableObject {
                     status = "Thinking…"
                     let ctx = ContextBuilder.build(question: text, store: app.store, analysis: app.analysis)
                     var turns: [ChatTurn] = [.system(Prompts.assistant(profileCard: ctx.profile, userName: app.userFirstName))]
-                    for m in messages.dropLast(2).suffix(8) where !m.text.isEmpty && m.error == nil {
+                    for m in messages.dropLast(2).suffix(16) where !m.text.isEmpty && m.error == nil {
                         turns.append(m.role == .user ? .user(m.sent ?? m.text) : .assistant(m.text))
                     }
                     let userTurn = ctx.text.isEmpty ? text : "\(text)\n\n[Relevant context from my data — use only if helpful]\n\(ctx.text)"
                     if let i = messages.firstIndex(where: { $0.id == userID }) { messages[i].sent = userTurn }
                     turns.append(.user(userTurn))
                     var first = true
+                    // Coalesce tokens (~20 UI updates/s) so long answers don't re-render Markdown per token.
+                    var buffered = ""
+                    var lastFlush = Date.distantPast
                     for try await piece in ai.generate(turns, purpose: .chat, sampling: .balanced) {
                         if first { status = ""; first = false }
-                        update(replyID) { $0.text += piece }
+                        buffered += piece
+                        if Date().timeIntervalSince(lastFlush) >= 0.05 {
+                            let chunk = buffered
+                            buffered = ""
+                            lastFlush = Date()
+                            update(replyID) { $0.text += chunk }
+                        }
+                    }
+                    if !buffered.isEmpty {
+                        let chunk = buffered
+                        update(replyID) { $0.text += chunk }
                     }
                 } else {
                     let answer = OfflineAnswerer.answer(text, analysis: app.analysis, store: app.store)

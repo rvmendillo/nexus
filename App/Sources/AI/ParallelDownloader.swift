@@ -127,8 +127,8 @@ final class ParallelDownloader: NSObject, URLSessionDownloadDelegate, @unchecked
         if let values = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
            let available = values.volumeAvailableCapacityForImportantUsage {
             let already = ParallelDownloader.resumableBytes(for: destination)
-            // need room for the parts plus the merged copy
-            let required = (needed - already) + needed + 200 * 1024 * 1024
+            // Parts are deleted as they are merged, so only the remaining bytes plus headroom are needed.
+            let required = max(0, needed - already) + chunkSize + 200 * 1024 * 1024
             if available < required { throw DownloadError.notEnoughSpace(needed: required, available: available) }
         }
     }
@@ -265,6 +265,8 @@ final class ParallelDownloader: NSObject, URLSessionDownloadDelegate, @unchecked
                     }
                 }
                 try input.close()
+                // Free space as we go so a multi-GB model never needs twice its size on disk.
+                try? fm.removeItem(at: part)
             }
             try out.close()
         } catch {
