@@ -137,7 +137,7 @@ struct QuizView: View {
                             HStack {
                                 Text(opt).font(.headline).foregroundStyle(.white).multilineTextAlignment(.leading)
                                 Spacer()
-                                if let picked, i == q.answer { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.mint) }
+                                if picked != nil, i == q.answer { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.mint) }
                                 else if picked == i { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.coral) }
                             }
                             .padding(16)
@@ -212,7 +212,8 @@ struct JournalView: View {
     func save() async {
         var entry = JournalEntry(text: draft, mood: mood)
         draft = ""
-        try? app.store.writer.write { db in try entry.insert(db) }
+        let created = entry
+        _ = try? await app.store.writer.write { db in try created.insert(db) }
         let item = Item(source: .journal, kind: .journal, timestamp: entry.createdAt, body: entry.text, actor: "You", isSelf: true, value: Double(entry.mood), identity: ["journal", entry.id])
         _ = try? app.store.upsert([item])
         app.store.bumpDataVersion()
@@ -222,7 +223,8 @@ struct JournalView: View {
         let reflection = try? await ai.complete(system: Prompts.assistant(profileCard: app.analysis.synthesis.profileCard, userName: app.userFirstName),
                                                 prompt: "Here's my journal entry (mood \(entry.mood) on a -2…2 scale):\n\n\(entry.text)\n\nReflect back warmly in 2–3 sentences: what you notice, one gentle question, and one small helpful idea.", purpose: .chat, sampling: .balanced)
         entry.reflection = reflection
-        try? app.store.writer.write { db in try entry.update(db) }
+        let reflected = entry
+        _ = try? await app.store.writer.write { db in try reflected.update(db) }
         reflecting = nil
         load()
     }

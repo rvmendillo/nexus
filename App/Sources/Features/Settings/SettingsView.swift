@@ -118,6 +118,7 @@ struct SourcesManager: View {
     }
 }
 
+@MainActor
 enum BackupService {
     /// Copies the vault database (consistent snapshot) into a shareable file.
     static func export(app: AppState) async -> URL? {

@@ -14,6 +14,9 @@ final class ChatViewModel: ObservableObject {
         var steps: [MultimodalPipeline.Step] = []
         var isStreaming = false
         var error: String?
+        /// The exact user content sent to the model (question + retrieved context), reused for history
+        /// so follow-up turns extend the model's KV cache instead of re-reading the whole chat.
+        var sent: String?
         static func == (a: Message, b: Message) -> Bool { a.id == b.id && a.text == b.text && a.isStreaming == b.isStreaming && a.error == b.error && a.steps.count == b.steps.count }
     }
 
@@ -84,6 +87,7 @@ final class ChatViewModel: ObservableObject {
         pending = []
         let session = ensureSession(title: text.isEmpty ? (files.first?.name ?? "Files") : text)
         let user = Message(id: UUID().uuidString, role: .user, text: text, attachments: files)
+        let userID = user.id
         messages.append(user)
         persist(user, session: session)
         let reply = Message(id: UUID().uuidString, role: .assistant, text: "", attachments: [], engine: ai.activeEngineName, isStreaming: true)
@@ -111,10 +115,11 @@ final class ChatViewModel: ObservableObject {
                     status = "Thinking…"
                     let ctx = ContextBuilder.build(question: text, store: app.store, analysis: app.analysis)
                     var turns: [ChatTurn] = [.system(Prompts.assistant(profileCard: ctx.profile, userName: app.userFirstName))]
-                    for m in messages.dropLast(2).suffix(8) where !m.text.isEmpty {
-                        turns.append(m.role == .user ? .user(m.text) : .assistant(m.text))
+                    for m in messages.dropLast(2).suffix(8) where !m.text.isEmpty && m.error == nil {
+                        turns.append(m.role == .user ? .user(m.sent ?? m.text) : .assistant(m.text))
                     }
                     let userTurn = ctx.text.isEmpty ? text : "\(text)\n\n[Relevant context from my data — use only if helpful]\n\(ctx.text)"
+                    if let i = messages.firstIndex(where: { $0.id == userID }) { messages[i].sent = userTurn }
                     turns.append(.user(userTurn))
                     var first = true
                     for try await piece in ai.generate(turns, purpose: .chat, sampling: .balanced) {

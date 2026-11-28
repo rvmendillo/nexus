@@ -100,6 +100,8 @@ final class LlamaEngine: @unchecked Sendable {
     private var batch: OpaquePointer?
     private var cached: [llama_token] = []
     private var cacheValid = true
+    /// Exact text (prompt + raw generated pieces) that `cached` was produced from.
+    private var cachedText = ""
     private let batchSize: Int
 
     // MARK: Loading
@@ -234,6 +236,7 @@ final class LlamaEngine: @unchecked Sendable {
         queue.async { [self] in
             if let ctx { llama_memory_clear(llama_get_memory(ctx), true) }
             cached.removeAll()
+            cachedText = ""
             cacheValid = true
         }
     }
@@ -274,7 +277,13 @@ final class LlamaEngine: @unchecked Sendable {
         if images.isEmpty || mctx == nil || !info.hasVision {
             if !images.isEmpty { throw LlamaEngineError.visionNotSupported }
             let prompt = info.format.render(turns)
-            let tokens = try tokenize(prompt, addSpecial: true)
+            var tokens: [llama_token]
+            if cacheValid, !cached.isEmpty, !cachedText.isEmpty, prompt.hasPrefix(cachedText) {
+                // Fast path: the new conversation extends what's already evaluated — only tokenize the delta.
+                tokens = cached + (try tokenize(String(prompt.dropFirst(cachedText.count)), addSpecial: false))
+            } else {
+                tokens = try tokenize(prompt, addSpecial: true)
+            }
             guard tokens.count < nCtx - 8 else { throw LlamaEngineError.promptTooLong(tokens.count, nCtx) }
 
             var common = 0
@@ -291,13 +300,16 @@ final class LlamaEngine: @unchecked Sendable {
             }
             cached = Array(tokens[..<common])
             cacheValid = true
+            cachedText = ""
             try decode(Array(tokens[common...]), startPos: common, cancel: cancel)
             cached = tokens
+            cachedText = prompt
             nPast = tokens.count
         } else {
             guard let mctx else { throw LlamaEngineError.visionNotSupported }
             llama_memory_clear(memory, true)
             cached.removeAll()
+            cachedText = ""
             cacheValid = false
 
             let marker = String(cString: mtmd_default_marker())
@@ -348,7 +360,10 @@ final class LlamaEngine: @unchecked Sendable {
                 if filter.stopped { break }
             }
             try decode([token], startPos: nPast, cancel: cancel)
-            if cacheValid { cached.append(token) }
+            if cacheValid {
+                cached.append(token)
+                cachedText += text
+            }
             nPast += 1
             generated += 1
         }

@@ -67,6 +67,7 @@ public final class VaultStore: @unchecked Sendable {
                 t.column("importId", .text)
                 t.column("contentHash", .text).notNull()
                 t.column("meta", .text)
+                t.column("selfFixed", .boolean).notNull().defaults(to: false)
             }
             try db.execute(sql: """
                 CREATE INDEX item_ts ON item(timestamp);
@@ -213,12 +214,13 @@ public final class VaultStore: @unchecked Sendable {
                 for row in rows { existing[row["id"]] = row["contentHash"] }
             }
             let insert = try db.cachedStatement(sql: """
-                INSERT INTO item (id, source, kind, timestamp, title, body, actor, isSelf, threadId, counterpart, url, category, value, lat, lon, importId, contentHash, meta)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO item (id, source, kind, timestamp, title, body, actor, isSelf, threadId, counterpart, url, category, value, lat, lon, importId, contentHash, meta, selfFixed)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
             let update = try db.cachedStatement(sql: """
                 UPDATE item SET source = ?, kind = ?, timestamp = ?, title = ?, body = ?, actor = ?, isSelf = COALESCE(?, isSelf),
-                threadId = ?, counterpart = ?, url = ?, category = ?, value = ?, lat = ?, lon = ?, importId = ?, contentHash = ?, meta = ?
+                threadId = ?, counterpart = ?, url = ?, category = ?, value = ?, lat = ?, lon = ?, importId = ?, contentHash = ?, meta = ?,
+                selfFixed = MAX(selfFixed, ?)
                 WHERE id = ?
                 """)
             for item in batch {
@@ -228,13 +230,13 @@ public final class VaultStore: @unchecked Sendable {
                     } else {
                         try update.execute(arguments: [item.source, item.kind, item.timestamp, item.title, item.body, item.actor, item.isSelf,
                                                        item.threadId, item.counterpart, item.url, item.category, item.value, item.lat, item.lon,
-                                                       item.importId, item.contentHash, item.meta, item.id])
+                                                       item.importId, item.contentHash, item.meta, item.selfFixed, item.id])
                         result.updated += 1
                     }
                 } else {
                     try insert.execute(arguments: [item.id, item.source, item.kind, item.timestamp, item.title, item.body, item.actor, item.isSelf,
                                                    item.threadId, item.counterpart, item.url, item.category, item.value, item.lat, item.lon,
-                                                   item.importId, item.contentHash, item.meta])
+                                                   item.importId, item.contentHash, item.meta, item.selfFixed])
                     result.inserted += 1
                 }
             }
@@ -369,10 +371,10 @@ public final class VaultStore: @unchecked Sendable {
         try writer.write { db in
             let rows = try Row.fetchAll(db, sql: "SELECT DISTINCT actor FROM item WHERE actor IS NOT NULL AND kind IN ('message','email')")
             let selfActors = rows.compactMap { $0["actor"] as String? }.filter { keys.contains(TextUtils.personKey($0)) }
-            try db.execute(sql: "UPDATE item SET isSelf = 0 WHERE kind = 'message' AND actor IS NOT NULL")
+            try db.execute(sql: "UPDATE item SET isSelf = 0 WHERE kind = 'message' AND actor IS NOT NULL AND selfFixed = 0")
             for chunk in stride(from: 0, to: selfActors.count, by: 300) {
                 let slice = Array(selfActors[chunk..<min(chunk + 300, selfActors.count)])
-                try db.execute(sql: "UPDATE item SET isSelf = 1 WHERE kind IN ('message','email') AND actor IN (\(Array(repeating: "?", count: slice.count).joined(separator: ",")))",
+                try db.execute(sql: "UPDATE item SET isSelf = 1 WHERE kind IN ('message','email') AND selfFixed = 0 AND actor IN (\(Array(repeating: "?", count: slice.count).joined(separator: ",")))",
                                arguments: StatementArguments(slice))
             }
         }

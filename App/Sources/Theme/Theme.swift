@@ -26,7 +26,7 @@ struct CosmicBackground: View {
             Theme.background
             RadialGradient(colors: [Theme.violet.opacity(0.28), .clear], center: .topTrailing, startRadius: 10, endRadius: 420)
             RadialGradient(colors: [Theme.cyan.opacity(0.16), .clear], center: .bottomLeading, startRadius: 10, endRadius: 380)
-            StarField(count: 70).opacity(0.55)
+            StarField(count: 50).opacity(0.55)
         }
         .ignoresSafeArea()
     }
@@ -35,7 +35,7 @@ struct CosmicBackground: View {
 struct StarField: View {
     let count: Int
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 12, paused: false)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 8, paused: false)) { context in
             Canvas { ctx, size in
                 let t = context.date.timeIntervalSinceReferenceDate
                 var rng = SplitMix(seed: 7)

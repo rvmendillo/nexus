@@ -210,6 +210,17 @@ struct StorySceneView: View {
         }
     }
 
+    static func cloudWidth(_ i: Int) -> CGFloat { 110 + CGFloat(i) * 20 }
+
+    /// Clouds drift right and wrap around; split out to keep the view body cheap to type-check.
+    static func cloudPosition(_ i: Int, time: Double, width w: CGFloat, height h: CGFloat) -> CGPoint {
+        let speed: Double = 8 + Double(i) * 4
+        let span: Double = Double(w) + 240
+        let travel: Double = (time * speed + Double(i) * 160).truncatingRemainder(dividingBy: span)
+        let y: CGFloat = h * (0.12 + CGFloat(i) * 0.07)
+        return CGPoint(x: CGFloat(travel) - 120, y: y)
+    }
+
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
@@ -228,10 +239,11 @@ struct StorySceneView: View {
                 }
                 .position(x: w * 0.8, y: h * 0.15)
                 // Clouds drift
+                let cloudOpacity: Double = scene.mood == "stormy" ? 0.75 : 0.9
                 ForEach(0..<4, id: \.self) { i in
-                    CloudShape().fill(Color.white.opacity(scene.mood == "stormy" ? 0.75 : 0.9))
-                        .frame(width: 110 + CGFloat(i) * 20, height: 44)
-                        .position(x: CGFloat((time * (8 + Double(i) * 4) + Double(i) * 160).truncatingRemainder(dividingBy: Double(w + 240))) - 120, y: h * (0.12 + CGFloat(i) * 0.07))
+                    CloudShape().fill(Color.white.opacity(cloudOpacity))
+                        .frame(width: Self.cloudWidth(i), height: 44)
+                        .position(Self.cloudPosition(i, time: time, width: w, height: h))
                 }
                 // Parallax hills / ground
                 let g = groundColors

@@ -23,11 +23,13 @@ public struct Item: Codable, FetchableRecord, PersistableRecord, Identifiable, H
     public var importId: String?
     public var contentHash: String
     public var meta: String?
+    /// True when the source itself says who wrote the record (identity changes never override it).
+    public var selfFixed: Bool
 
     public init(source: SourceKind, kind: ItemKind, timestamp: Double?, title: String? = nil, body: String? = nil,
                 actor: String? = nil, isSelf: Bool? = nil, threadId: String? = nil, counterpart: String? = nil,
                 url: String? = nil, category: String? = nil, value: Double? = nil, lat: Double? = nil, lon: Double? = nil,
-                meta: [String: String]? = nil, identity: [String?]? = nil) {
+                meta: [String: String]? = nil, identity: [String?]? = nil, selfFixed: Bool = false) {
         self.source = source.rawValue
         self.kind = kind.rawValue
         self.timestamp = timestamp.map { ($0 * 1000).rounded() / 1000 }
@@ -58,6 +60,7 @@ public struct Item: Codable, FetchableRecord, PersistableRecord, Identifiable, H
             self.category, value.map { String($0) }, lat.map { String($0) }, lon.map { String($0) }, self.meta
         ])
         self.importId = nil
+        self.selfFixed = selfFixed && isSelf != nil
     }
 
     public var sourceKind: SourceKind { SourceKind.from(source) }

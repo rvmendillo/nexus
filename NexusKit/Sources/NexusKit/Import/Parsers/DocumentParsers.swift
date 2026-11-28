@@ -150,7 +150,7 @@ enum MailParser {
         return Item(source: .email, kind: .email, timestamp: DateParsing.parse(headers["date"]), title: subject.isEmpty ? "(no subject)" : subject,
                     body: String(body.prefix(6_000)), actor: displayName(from), isSelf: sent ? true : nil, threadId: threadId,
                     counterpart: displayName(to), category: labels.isEmpty ? nil : String(labels.prefix(120)),
-                    identity: ["email", headers["message-id"] ?? (subject + (headers["date"] ?? ""))])
+                    identity: ["email", headers["message-id"] ?? (subject + (headers["date"] ?? ""))], selfFixed: sent)
     }
 
     static func displayName(_ address: String) -> String {

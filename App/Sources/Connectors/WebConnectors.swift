@@ -266,7 +266,7 @@ final class OAuthSession: NSObject, ASWebAuthenticationPresentationContextProvid
         }
     }
 
-    static func pkce() -> (verifier: String, challenge: String) {
+    nonisolated static func pkce() -> (verifier: String, challenge: String) {
         var bytes = [UInt8](repeating: 0, count: 32)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         let verifier = Data(bytes).base64URL

@@ -50,6 +50,7 @@ final class AppState: ObservableObject {
         guard store == nil else { return }
         do {
             setLaunch(0.1, "Opening your private vault")
+            try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("nexus-staging", isDirectory: true))
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             let url = base.appendingPathComponent("Vault/nexus.sqlite")
             store = try await Task.detached(priority: .userInitiated) { try VaultStore.open(at: url) }.value
@@ -233,7 +234,9 @@ final class AppState: ObservableObject {
     }
 
     func clearFinishedJobs() {
-        importJobs.removeAll { $0.phase == "Done" || $0.phase == "Failed" || $0.phase == "Already imported" }
+        let finished = importJobs.filter { $0.phase == "Done" || $0.phase == "Failed" || $0.phase == "Already imported" }
+        for job in finished where job.url.path.contains("nexus-staging") { try? FileManager.default.removeItem(at: job.url) }
+        importJobs.removeAll { j in finished.contains { $0.id == j.id } }
     }
 
     /// Adds records produced by device or account connectors.

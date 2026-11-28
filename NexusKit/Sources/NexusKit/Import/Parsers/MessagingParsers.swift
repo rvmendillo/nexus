@@ -114,7 +114,7 @@ enum TelegramParser {
                 participants.insert(from)
                 sink.add(Item(source: .telegram, kind: .message, timestamp: ts, body: body, actor: from,
                               isSelf: (context.ownerIds.isEmpty ? context.isOwner(from) : isSelf), threadId: threadId, counterpart: name,
-                              category: type.contains("group") || type.contains("channel") ? "group" : nil))
+                              category: type.contains("group") || type.contains("channel") ? "group" : nil, selfFixed: !context.ownerIds.isEmpty && fromId != nil))
             }
             sink.add(conversation: Conversation(id: threadId, source: .telegram, title: name, participants: Array(participants).sorted(),
                                                 isGroup: type.contains("group") || type.contains("channel")))
@@ -152,7 +152,7 @@ enum DiscordParser {
             for m in J.dicts(list) {
                 guard let text = J.str(m["Contents"]) ?? J.str(m["contents"]) else { continue }
                 sink.add(Item(source: .discord, kind: .message, timestamp: J.time(m["Timestamp"]) ?? J.time(m["timestamp"]), body: text,
-                              actor: "You", isSelf: true, threadId: threadId))
+                              actor: "You", isSelf: true, threadId: threadId, selfFixed: true))
             }
         } else {
             let table = CSVTable(text: String(decoding: data, as: UTF8.self))
@@ -160,7 +160,7 @@ enum DiscordParser {
             for row in table.rows {
                 guard let text = table.value(row, textCol) else { continue }
                 sink.add(Item(source: .discord, kind: .message, timestamp: DateParsing.parse(table.value(row, tsCol)), body: text,
-                              actor: "You", isSelf: true, threadId: threadId))
+                              actor: "You", isSelf: true, threadId: threadId, selfFixed: true))
             }
         }
     }
@@ -214,7 +214,8 @@ enum TwitterParser {
                     people.insert(sender)
                     let mine = context.ownerIds.contains(sender)
                     sink.add(Item(source: .twitter, kind: .message, timestamp: J.time(mc["createdAt"]), body: text,
-                                  actor: mine ? "You" : "@\(sender)", isSelf: context.ownerIds.isEmpty ? nil : mine, threadId: threadId))
+                                  actor: mine ? "You" : "@\(sender)", isSelf: context.ownerIds.isEmpty ? nil : mine, threadId: threadId,
+                                  selfFixed: !context.ownerIds.isEmpty))
                 }
                 sink.add(conversation: Conversation(id: threadId, source: .twitter, title: "DM \(cid.prefix(8))", participants: Array(people), isGroup: file.contains("group")))
             }
@@ -278,7 +279,7 @@ enum TikTokParser {
                         let from = J.str(obj["From"]) ?? J.str(obj["from"])
                         if let from, let counterpart { isSelf = from.lowercased() != counterpart.lowercased() } else { isSelf = nil }
                         if let threadId, let counterpart { sink.add(conversation: Conversation(id: threadId, source: .tiktok, title: counterpart, participants: [counterpart])) }
-                        sink.add(Item(source: .tiktok, kind: .message, timestamp: ts, body: body, actor: from, isSelf: isSelf, threadId: threadId, counterpart: counterpart))
+                        sink.add(Item(source: .tiktok, kind: .message, timestamp: ts, body: body, actor: from, isSelf: isSelf, threadId: threadId, counterpart: counterpart, selfFixed: isSelf != nil))
                     } else {
                         sink.add(Item(source: .tiktok, kind: kind, timestamp: ts, title: body.hasPrefix("http") ? nil : body,
                                       isSelf: isSelf, url: body.hasPrefix("http") ? body : J.str(obj["Link"]),
@@ -309,7 +310,7 @@ enum SnapchatParser {
                     let isSender = J.bool(m["IsSender"])
                     let threadId = "snapchat:" + StableHash.hex((J.str(m["Conversation Title"]) ?? key).lowercased())
                     sink.add(Item(source: .snapchat, kind: .message, timestamp: J.time(m["Created"]), body: body, actor: from,
-                                  isSelf: isSender ?? context.isOwner(from), threadId: threadId, counterpart: key))
+                                  isSelf: isSender ?? context.isOwner(from), threadId: threadId, counterpart: key, selfFixed: isSender != nil))
                 }
                 let threadId = "snapchat:" + StableHash.hex(key.lowercased())
                 sink.add(conversation: Conversation(id: threadId, source: .snapchat, title: key, participants: [key]))

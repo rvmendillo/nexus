@@ -146,7 +146,7 @@ final class ParallelDownloader: NSObject, URLSessionDownloadDelegate, @unchecked
             let size = Int64((try? partURL(i).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1)
             if size == expected { done += expected } else { try? FileManager.default.removeItem(at: partURL(i)); pending.append(i) }
         }
-        lock.lock(); completedBytes = done; lastSample = (Date(), done); lock.unlock()
+        lock.withLock { completedBytes = done; lastSample = (Date(), done) }
         report(phase: "Downloading", force: true)
 
         var currentURL = url
@@ -206,7 +206,7 @@ final class ParallelDownloader: NSObject, URLSessionDownloadDelegate, @unchecked
                 guard size == range.count64 else { throw DownloadError.sizeMismatch(expected: range.count64, actual: size) }
                 try? FileManager.default.removeItem(at: target)
                 try FileManager.default.moveItem(at: tmp, to: target)
-                lock.lock(); completedBytes += size; lock.unlock()
+                lock.withLock { completedBytes += size }
                 report(phase: "Downloading")
                 return
             } catch DownloadError.badStatus(let code) where (code == 403 || code == 410) && attempt < 3 {
@@ -234,7 +234,7 @@ final class ParallelDownloader: NSObject, URLSessionDownloadDelegate, @unchecked
         try FileManager.default.moveItem(at: tmp, to: partURL(0))
         let size = Int64((try? partURL(0).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         if totalBytes <= 0 { totalBytes = size }
-        lock.lock(); completedBytes = size; lock.unlock()
+        lock.withLock { completedBytes = size }
     }
 
     // MARK: Merge + verify

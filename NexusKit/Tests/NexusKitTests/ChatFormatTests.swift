@@ -20,6 +20,15 @@ final class ChatFormatTests: XCTestCase {
         XCTAssertEqual(s, "<|im_start|>system\nS<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
     }
 
+    func testRenderedHistoryExtendsPreviousPromptPlusReply() {
+        for format in ChatFormat.allCases {
+            let first = format.render([.system("S"), .user("Hi")])
+            let reply = "Hello there!"
+            let second = format.render([.system("S"), .user("Hi"), .assistant(reply), .user("Next")])
+            XCTAssertTrue(second.hasPrefix(first + reply), "\(format) history must extend the cached prompt")
+        }
+    }
+
     func testGemmaMergesSystemIntoFirstUserTurn() {
         let s = ChatFormat.gemma.render([.system("Be kind."), .user("Hi"), .assistant("Hello!"), .user("Bye")])
         XCTAssertEqual(s, "<start_of_turn>user\nBe kind.\n\nHi<end_of_turn>\n<start_of_turn>model\nHello!<end_of_turn>\n<start_of_turn>user\nBye<end_of_turn>\n<start_of_turn>model\n")

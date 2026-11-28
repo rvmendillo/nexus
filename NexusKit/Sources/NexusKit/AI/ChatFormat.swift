@@ -73,7 +73,12 @@ public enum ChatFormat: String, Codable, Sendable, CaseIterable {
         var s = ""
         switch self {
         case .chatml, .chatmlNoThink:
-            for t in turns { s += "<|im_start|>\(t.role.rawValue)\n\(t.content)<|im_end|>\n" }
+            for t in turns {
+                // Past assistant turns keep the empty reasoning block used at generation time, so the
+                // re-rendered conversation is a byte-exact extension of what is already in the KV cache.
+                let think = self == .chatmlNoThink && t.role == .assistant ? "<think>\n\n</think>\n\n" : ""
+                s += "<|im_start|>\(t.role.rawValue)\n\(think)\(t.content)<|im_end|>\n"
+            }
             if addAssistantPrefix {
                 s += "<|im_start|>assistant\n"
                 if self == .chatmlNoThink { s += "<think>\n\n</think>\n\n" }
