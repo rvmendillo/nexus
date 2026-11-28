@@ -16,6 +16,8 @@ final class GraphSimulation: ObservableObject {
     private(set) var neighbors: [String: Set<String>] = [:]
     /// Smallest first, so big hubs are drawn on top.
     private(set) var drawOrder: [GraphNode] = []
+    /// Nodes labelled at normal zoom (the most important ones), so labels don't pile up.
+    private(set) var labelled: Set<String> = []
     private var index: [String: Int] = [:]
     private var bodies: [Body] = []
     private var links: [Link] = []
@@ -32,6 +34,7 @@ final class GraphSimulation: ObservableObject {
         neighbors = [:]
         for e in edges { neighbors[e.source, default: []].insert(e.target); neighbors[e.target, default: []].insert(e.source) }
         drawOrder = nodes.sorted { $0.weight < $1.weight }
+        labelled = Set(nodes.filter { $0.kind != .me }.sorted { $0.weight > $1.weight }.prefix(14).map { $0.id })
         var rng = SplitMix(seed: 11)
         var placed: [Body] = []
         placed.reserveCapacity(nodes.count)
@@ -83,9 +86,9 @@ final class GraphSimulation: ObservableObject {
                 var d2 = dx * dx + dy * dy
                 if d2 < 1 { dx = 1; dy = 0.5; d2 = 1.25 }
                 let d = d2.squareRoot()
-                let minDist = a.radius + b.radius + 18
-                var f = 2_600 / d2
-                if d < minDist { f += (minDist - d) * 0.4 }
+                let minDist = a.radius + b.radius + 26
+                var f = 4_200 / d2
+                if d < minDist { f += (minDist - d) * 0.45 }
                 let px = dx / d * f, py = dy / d * f
                 fx[i] += px; fy[i] += py
                 fx[j] -= px; fy[j] -= py
@@ -268,7 +271,7 @@ struct KnowledgeGraphView: View {
                 ctx.fill(Path(ellipseIn: rect), with: .radialGradient(Gradient(colors: [.white.opacity(dimmed ? 0.2 : 0.95), c.opacity(dimmed ? 0.15 : 1)]), center: CGPoint(x: s.x - r * 0.3, y: s.y - r * 0.3), startRadius: 0, endRadius: r * 1.4))
             }
             if n.id == highlightID { ctx.stroke(Path(ellipseIn: rect.insetBy(dx: -4, dy: -4)), with: .color(.white), lineWidth: 2) }
-            let showLabel = n.kind == .me || n.weight > 0.55 || zoom > 1.25 || n.id == highlightID || neigh.contains(n.id) || matched || focus != nil
+            let showLabel = n.kind == .me || sim.labelled.contains(n.id) || zoom > 1.4 || n.id == highlightID || neigh.contains(n.id) || matched || focus != nil
             if showLabel && !dimmed {
                 let text = Text(n.label).font(.system(size: n.kind == .me ? 13 : 10, weight: n.kind == .me || n.kind == .interest ? .bold : .medium)).foregroundColor(.white)
                 ctx.draw(text, at: CGPoint(x: s.x, y: s.y + r + 9), anchor: .center)

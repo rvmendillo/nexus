@@ -89,10 +89,12 @@ extension View {
     }
 
     /// Fades content that scrolls under the status bar on screens without a navigation bar.
+    @MainActor
     func statusBarScrim() -> some View {
         overlay(alignment: .top) {
-            LinearGradient(colors: [Theme.night, Theme.night.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 14)
+            LinearGradient(stops: [.init(color: Theme.night, location: 0), .init(color: Theme.night.opacity(0.9), location: 0.72), .init(color: Theme.night.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: StatusBar.height + 12)
                 .ignoresSafeArea(edges: .top)
                 .allowsHitTesting(false)
         }
@@ -108,4 +110,13 @@ enum Haptics {
     static func soft() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
     static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     static func error() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+}
+
+/// Height of the top safe area (status bar / Dynamic Island) of the app's window.
+enum StatusBar {
+    @MainActor static var height: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.first?.windows.first
+        return window?.safeAreaInsets.top ?? 50
+    }
 }
