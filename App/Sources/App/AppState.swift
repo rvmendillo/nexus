@@ -349,6 +349,7 @@ final class AppState: ObservableObject {
             }.value
             if let result, !Task.isCancelled {
                 withAnimation(.spring(duration: 0.5)) { analysis = result }
+                InsightNotifier.schedule(result)
             }
             analysisStatus = nil
         }

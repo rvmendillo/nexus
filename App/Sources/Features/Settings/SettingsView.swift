@@ -8,6 +8,7 @@ struct SettingsView: View {
     @EnvironmentObject var ai: AIHub
     @State private var confirmErase = false
     @State private var exportURL: URL?
+    @State private var dailyInsight = InsightNotifier.isEnabled
 
     var body: some View {
         List {
@@ -24,6 +25,21 @@ struct SettingsView: View {
                 Toggle("Load AI model at launch", isOn: $ai.autoLoadOnLaunch)
                 LabeledContent("Apple Intelligence", value: ai.appleStatus.message)
             }
+            Section {
+                Toggle(isOn: $dailyInsight) {
+                    VStack(alignment: .leading) {
+                        Text("Daily insight")
+                        Text("One discovery about you each morning at 9. Shown on your lock screen.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: dailyInsight) { _, on in
+                    guard on != InsightNotifier.isEnabled else { return }
+                    Task {
+                        let result = await InsightNotifier.setEnabled(on, analysis: app.analysis)
+                        if result != on { dailyInsight = result; app.toast = "Allow notifications for NEXUS in Settings to get daily insights." }
+                    }
+                }
+            } header: { Text("Notifications") }
             Section("Privacy") {
                 Toggle("Lock with Face ID", isOn: $lock.enabled)
                 Text("Your data never leaves this iPhone. NEXUS only goes online to download models you choose or when you connect an account.").font(.caption).foregroundStyle(.secondary)
@@ -33,6 +49,11 @@ struct SettingsView: View {
                 LabeledContent("Files", value: "\(app.library.files.count) · \(formatBytes(app.library.totalSize))")
                 Button { app.refreshAnalysis(force: true) } label: { Label("Recompute analysis", systemImage: "arrow.triangle.2.circlepath") }
                 Button { Task { exportURL = await BackupService.export(app: app) } } label: { Label("Export backup (database file)", systemImage: "square.and.arrow.up") }
+                if app.hasData {
+                    Button { exportURL = try? LifeReport.make(analysis: app.analysis, narrative: "", name: app.identityAliases.first) } label: {
+                        Label("Export Life Report (PDF)", systemImage: "doc.richtext")
+                    }
+                }
                 if app.hasDemoData {
                     Button(role: .destructive) { Task { await app.removeDemoData() } } label: { Label("Remove sample data", systemImage: "theatermasks") }
                 } else if !app.hasData {

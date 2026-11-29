@@ -23,6 +23,7 @@ struct HomeView: View {
                 if !app.hasData { gettingStarted } else {
                     statsGrid
                     insightsCarousel
+                    MemoryLaneCard()
                 }
                 askBar
                 SectionHeader(title: "Explore yourself", subtitle: "Deep dives built from all your data", symbol: "sparkles")
@@ -207,5 +208,68 @@ struct FindingRow: View {
             Spacer(minLength: 0)
         }
         .glassCard(padding: 14, cornerRadius: 18)
+    }
+}
+
+/// Memory Lane: a random moment you wrote or shared, with one tap for another.
+struct MemoryLaneCard: View {
+    @EnvironmentObject var app: AppState
+    @State private var moment: Item?
+    @State private var loading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionHeader(title: "Memory Lane", subtitle: "A moment from your past", symbol: "clock.arrow.circlepath")
+                Button { shuffle() } label: {
+                    Image(systemName: "shuffle").font(.headline).foregroundStyle(Theme.cyan)
+                        .frame(width: 38, height: 38).background(Circle().fill(.ultraThinMaterial))
+                }
+                .accessibilityIdentifier("home.memoryLane.shuffle")
+                .disabled(loading)
+            }
+            if let m = moment {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        Image(systemName: SourceKind.from(m.source).symbol).foregroundStyle(Theme.gold)
+                        Text(SourceKind.from(m.source).displayName).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                        Spacer()
+                        Text(formatDate(m.timestamp)).font(.caption).foregroundStyle(.white.opacity(0.55))
+                    }
+                    Text("“\(m.body ?? "")”").font(.body.weight(.medium)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    if let who = m.counterpart, !who.isEmpty {
+                        Text("to \(who)").font(.caption).foregroundStyle(Theme.cyan)
+                    }
+                    if let ts = m.timestamp {
+                        Text(ago(ts)).font(.caption2).foregroundStyle(.white.opacity(0.45))
+                    }
+                }
+                .glassCard(padding: 16, cornerRadius: 20)
+                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                .id(m.id)
+            } else if loading {
+                ProgressView().tint(Theme.cyan).frame(maxWidth: .infinity).padding()
+            }
+        }
+        .task { if moment == nil { shuffle() } }
+    }
+
+    func shuffle() {
+        guard let store = app.store else { return }
+        loading = true
+        Task {
+            let next = await Task.detached(priority: .userInitiated) { try? store.randomMoment() }.value
+            withAnimation(.spring(duration: 0.45)) { moment = next ?? moment }
+            loading = false
+            Haptics.soft()
+        }
+    }
+
+    func ago(_ ts: Double) -> String {
+        let days = Int((Date().timeIntervalSince1970 - ts) / 86_400)
+        if days < 1 { return "today" }
+        if days < 60 { return "\(days) days ago" }
+        if days < 730 { return "\(days / 30) months ago" }
+        return "\(days / 365) years ago"
     }
 }

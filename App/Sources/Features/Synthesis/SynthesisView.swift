@@ -11,6 +11,7 @@ struct SynthesisView: View {
     @State private var opinions: [AIHub.CouncilOpinion] = []
     @State private var error: String?
     @State private var share = false
+    @State private var reportURL: URL?
 
     var s: Synthesis { app.analysis.synthesis }
 
@@ -43,11 +44,27 @@ struct SynthesisView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { share = true } label: { Image(systemName: "square.and.arrow.up") }
+                Menu {
+                    Button { exportReport() } label: { Label("Life Report (PDF)", systemImage: "doc.richtext") }
+                    Button { share = true } label: { Label("Share as text", systemImage: "text.alignleft") }
+                } label: { Image(systemName: "square.and.arrow.up") }
+                .accessibilityIdentifier("synthesis.share")
             }
         }
         .sheet(isPresented: $share) { ShareSheet(items: [exportText]) }
+        .sheet(isPresented: Binding(get: { reportURL != nil }, set: { if !$0 { reportURL = nil } })) {
+            if let reportURL { ShareSheet(items: [reportURL]) }
+        }
         .onAppear { loadCached() }
+    }
+
+    func exportReport() {
+        do {
+            reportURL = try LifeReport.make(analysis: app.analysis, narrative: narrative, name: app.identityAliases.first)
+            Haptics.success()
+        } catch {
+            self.error = "Couldn't create the PDF: \(error.localizedDescription)"
+        }
     }
 
     var exportText: String {

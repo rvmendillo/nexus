@@ -41,6 +41,33 @@ final class AppSmokeTests: XCTestCase {
     }
 
     @MainActor
+    func testLifeReportPDFFromSampleLife() throws {
+        let store = try VaultStore.inMemory()
+        try DemoData.load(into: store)
+        let analysis = try AnalysisEngine(store: store).compute(selfReport: nil)
+        let url = try LifeReport.make(analysis: analysis, narrative: "A short summary of the year.", name: "Alex Rivera")
+        let data = try Data(contentsOf: url)
+        XCTAssertTrue(data.starts(with: Array("%PDF".utf8)))
+        let pages = CGPDFDocument(url as CFURL)?.numberOfPages ?? 0
+        XCTAssertGreaterThanOrEqual(pages, 2, "a full report spans several pages")
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    @MainActor
+    func testStagingMovesPrivateCopiesAndKeepsNamesUnique() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("pick-\(UUID().uuidString).zip")
+        try Data("PK".utf8).write(to: tmp)
+        XCTAssertTrue(AppState.isPrivateCopy(tmp))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("keep-\(UUID().uuidString)", isDirectory: true)
+        let first = AppState.uniqueDestination(for: "export.zip", in: folder)
+        let moved = try AppState.stage(tmp, to: first, move: true)
+        XCTAssertEqual(moved.lastPathComponent, "export.zip")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tmp.path), "a private copy is moved, not duplicated")
+        XCTAssertEqual(AppState.uniqueDestination(for: "export.zip", in: folder).lastPathComponent, "export 2.zip")
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    @MainActor
     func testMarkdownBlocksRender() {
         _ = MarkdownText(text: "# Title\n- a\n- b\n1. one\n```\ncode\n```\n> quote\nplain **bold**").body
     }

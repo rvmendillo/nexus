@@ -32,3 +32,19 @@ final class DemoDataTests: XCTestCase {
         XCTAssertTrue(try store.conversations().isEmpty)
     }
 }
+
+final class MemoryLaneTests: XCTestCase {
+    func testRandomMomentReturnsOwnMeaningfulText() throws {
+        let store = try VaultStore.inMemory()
+        XCTAssertNil(try store.randomMoment())
+        try DemoData.load(into: store)
+        var seen = Set<String>()
+        for seed in stride(from: UInt64(1), to: 4_000, by: 97) {
+            let m = try XCTUnwrap(try store.randomMoment(seed: seed))
+            XCTAssertEqual(m.isSelf, true)
+            XCTAssertGreaterThanOrEqual(m.body?.count ?? 0, 25)
+            seen.insert(m.id)
+        }
+        XCTAssertGreaterThan(seen.count, 5, "moments should vary")
+    }
+}

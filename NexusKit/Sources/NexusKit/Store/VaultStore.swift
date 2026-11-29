@@ -290,6 +290,21 @@ public final class VaultStore: @unchecked Sendable {
         try writer.read { db in try Item.fetchAll(db, sql: sql, arguments: arguments) }
     }
 
+    /// A random meaningful moment the user wrote or shared (Memory Lane). Uses a random rowid start,
+    /// so it stays instant on vaults with millions of records.
+    public func randomMoment(seed: UInt64? = nil) throws -> Item? {
+        let filter = """
+            body IS NOT NULL AND length(body) BETWEEN 25 AND 420 AND timestamp IS NOT NULL AND isSelf = 1
+            AND kind IN ('message','post','comment','note','journal','email','aiChat')
+            """
+        return try writer.read { db in
+            guard let maxRow = try Int64.fetchOne(db, sql: "SELECT max(rowid) FROM item"), maxRow > 0 else { return nil }
+            let r = seed.map { Int64($0 % UInt64(maxRow)) } ?? Int64.random(in: 0...maxRow)
+            if let hit = try Item.fetchOne(db, sql: "SELECT * FROM item WHERE rowid >= ? AND \(filter) ORDER BY rowid LIMIT 1", arguments: [r]) { return hit }
+            return try Item.fetchOne(db, sql: "SELECT * FROM item WHERE \(filter) LIMIT 1")
+        }
+    }
+
     /// Reverse-chronological page of items with optional filters.
     public func timeline(before: Double? = nil, after: Double? = nil, sources: [String] = [], kinds: [String] = [], limit: Int = 120) throws -> [Item] {
         var clauses = ["timestamp IS NOT NULL"]
