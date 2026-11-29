@@ -70,6 +70,19 @@ public enum DemoData {
                               identity: ["demo-msg", String(i)], selfFixed: true))
         }
 
+        // A friend you've drifted from: lots of messages early on, nothing in the last eight months.
+        let oldFriend = "Paolo Mendoza"
+        let oldThread = threadPrefix + StableHash.hex(oldFriend)
+        conversations.append(Conversation(id: oldThread, source: .messenger, title: oldFriend, participants: [selfName, oldFriend]))
+        let oldLines = ["tara kape this weekend!", "remember college? haha grabe", "next time ulit, promise!", "happy new year pare! 🎆", "game night sa bahay?"]
+        for i in 0..<320 {
+            let ts = start + Double(i) / 320 * (end - start - 260 * 86_400) + 19 * 3_600
+            let mine = i % 2 == 0
+            items.append(Item(source: .messenger, kind: .message, timestamp: ts, body: mine ? selfLines[i % selfLines.count] : oldLines[i % oldLines.count],
+                              actor: mine ? selfName : oldFriend, isSelf: mine, threadId: oldThread, counterpart: oldFriend,
+                              identity: ["demo-old", String(i)], selfFixed: true))
+        }
+
         // Instagram: posts, likes, comments, saves and follows.
         let captions = ["Golden hour in the city 🌇", "Weekend hike, worth every step", "New setup, new ideas 💻", "Ramen night with the crew 🍜",
                         "First 10K done! 🏃", "Tokyo dreams ✈️", "Film photos from the beach", "Late night build session"]

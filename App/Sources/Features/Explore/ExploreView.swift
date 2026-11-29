@@ -203,6 +203,7 @@ struct LanguageView: View {
                     StatTile(title: "words / message", value: String(format: "%.1f", l.averageWords), symbol: "text.alignleft", tint: Theme.gold)
                     StatTile(title: "tone", value: "\(Int(l.toneIndex))/100", symbol: "sun.max.fill", tint: Theme.mint)
                 }
+                WordTrendsCard(suggestions: o.topWords.prefix(8).map { $0.name })
                 if !o.topWords.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Your word cloud").font(.headline).foregroundStyle(.white)
@@ -264,4 +265,68 @@ struct WordCloud: View {
 
 extension Array where Element == NamedCount {
     func shuffledStable() -> [NamedCount] { sorted { ($0.name.hashValue & 0xffff) < ($1.name.hashValue & 0xffff) } }
+}
+
+/// "How often did I say…?" — month-by-month use of any word or phrase in your own messages.
+struct WordTrendsCard: View {
+    @EnvironmentObject var app: AppState
+    let suggestions: [String]
+    @State private var term = ""
+    @State private var trend: VaultStore.WordTrend?
+    @State private var searching = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Word trends").font(.headline).foregroundStyle(.white)
+            Text("How often did you say it — and when?").font(.caption).foregroundStyle(.white.opacity(0.6))
+            HStack {
+                Image(systemName: "text.magnifyingglass").foregroundStyle(Theme.cyan)
+                TextField("Try a word or phrase", text: $term)
+                    .foregroundStyle(.white)
+                    .submitLabel(.search)
+                    .onSubmit { run(term) }
+                    .accessibilityIdentifier("language.wordTrend")
+                if searching { ProgressView().tint(Theme.cyan) }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.07)))
+            if trend == nil && !suggestions.isEmpty {
+                FlowLayout { ForEach(suggestions, id: \.self) { w in Button { term = w; run(w) } label: { Chip(text: w) } } }
+            }
+            if let t = trend {
+                if t.total == 0 {
+                    Text("You haven't written “\(t.term)” in your imported messages.").font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                } else {
+                    Text("“\(t.term)” · \(t.total.formatted()) times").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.cyan)
+                    Chart(t.months) { m in
+                        BarMark(x: .value("Month", m.name), y: .value("Times", m.count))
+                            .foregroundStyle(Theme.accentGradient)
+                            .cornerRadius(3)
+                    }
+                    .chartXAxis(.hidden)
+                    .frame(height: 140)
+                    HStack {
+                        if let f = t.first { Text("First: \(formatDate(f.timestamp))") }
+                        Spacer()
+                        if let l = t.last { Text("Latest: \(formatDate(l.timestamp))") }
+                    }
+                    .font(.caption2).foregroundStyle(.white.opacity(0.55))
+                    ForEach(t.examples.prefix(4)) { e in
+                        Text("“\(TextUtils.truncate(e.body ?? e.title ?? "", 140))”").font(.caption).foregroundStyle(.white.opacity(0.75))
+                    }
+                }
+            }
+        }
+        .glassCard()
+    }
+
+    func run(_ word: String) {
+        guard let store = app.store, !word.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        searching = true
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { try? store.wordTrend(word) }.value
+            withAnimation(.easeOut(duration: 0.3)) { trend = result ?? nil }
+            searching = false
+        }
+    }
 }

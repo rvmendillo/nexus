@@ -24,6 +24,7 @@ struct HomeView: View {
                     statsGrid
                     insightsCarousel
                     MemoryLaneCard()
+                    ReconnectCard()
                 }
                 askBar
                 SectionHeader(title: "Explore yourself", subtitle: "Deep dives built from all your data", symbol: "sparkles")
@@ -274,5 +275,34 @@ struct MemoryLaneCard: View {
         if days < 60 { return "\(days) days ago" }
         if days < 730 { return "\(days / 30) months ago" }
         return "\(days / 365) years ago"
+    }
+}
+
+/// People you used to talk with a lot but haven't lately — a gentle nudge to reach out.
+struct ReconnectCard: View {
+    @EnvironmentObject var app: AppState
+
+    var body: some View {
+        let fading = Array(app.analysis.people.filter { $0.tier == "Fading" }.sorted { $0.total > $1.total }.prefix(3))
+        if !fading.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: "Reconnect", subtitle: "People you used to talk with a lot", symbol: "hand.wave.fill")
+                ForEach(fading) { p in
+                    NavigationLink { PersonDetailView(person: p) } label: {
+                        HStack(spacing: 12) {
+                            Avatar(name: p.name, size: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.name).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                Text("\(p.total.formatted()) messages · last talked \(formatDate(p.last))").font(.caption).foregroundStyle(.white.opacity(0.6))
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.white.opacity(0.4))
+                        }
+                        .glassCard(padding: 12, cornerRadius: 16)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 }

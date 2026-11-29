@@ -48,3 +48,32 @@ final class MemoryLaneTests: XCTestCase {
         XCTAssertGreaterThan(seen.count, 5, "moments should vary")
     }
 }
+
+final class WordTrendTests: XCTestCase {
+    func testWordTrendCountsOwnUsageByMonth() throws {
+        let store = try VaultStore.inMemory()
+        let base = 1_700_000_000.0
+        try store.upsert([
+            Item(source: .whatsapp, kind: .message, timestamp: base, body: "let's play basketball", actor: "Me", isSelf: true, identity: ["t", "1"]),
+            Item(source: .whatsapp, kind: .message, timestamp: base + 40 * 86_400, body: "Basketball again tomorrow!", actor: "Me", isSelf: true, identity: ["t", "2"]),
+            Item(source: .whatsapp, kind: .message, timestamp: base + 41 * 86_400, body: "basketball later?", actor: "Ana", isSelf: false, identity: ["t", "3"]),
+            Item(source: .whatsapp, kind: .message, timestamp: base + 80 * 86_400, body: "no games today", actor: "Me", isSelf: true, identity: ["t", "4"]),
+        ])
+        let trend = try XCTUnwrap(try store.wordTrend("basketball"))
+        XCTAssertEqual(trend.total, 2, "only the user's own words count")
+        XCTAssertEqual(trend.months.count, 2)
+        XCTAssertEqual(trend.first?.body, "let's play basketball")
+        XCTAssertEqual(trend.last?.body, "Basketball again tomorrow!")
+        XCTAssertEqual(try store.wordTrend("ramen")?.total, 0)
+        XCTAssertNil(try store.wordTrend("   "))
+    }
+}
+
+final class DemoReconnectTests: XCTestCase {
+    func testSampleLifeHasADriftedFriend() throws {
+        let store = try VaultStore.inMemory()
+        try DemoData.load(into: store)
+        let a = try AnalysisEngine(store: store).compute(selfReport: nil)
+        XCTAssertEqual(a.people.first(where: { $0.name == "Paolo Mendoza" })?.tier, "Fading")
+    }
+}

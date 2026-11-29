@@ -334,6 +334,31 @@ public final class VaultStore: @unchecked Sendable {
         return try writer.read { db in try Item.fetchAll(db, sql: sql, arguments: StatementArguments(args)) }
     }
 
+    /// How often the user used a word or phrase, month by month (their own messages, posts, notes…).
+    public struct WordTrend: Sendable {
+        public var term: String
+        public var months: [NamedCount]
+        public var total: Int
+        public var first: Item?
+        public var last: Item?
+        public var examples: [Item]
+    }
+
+    public func wordTrend(_ term: String, examples: Int = 6) throws -> WordTrend? {
+        let cleaned = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, let pattern = FTS5Pattern(matchingPhrase: cleaned) else { return nil }
+        let base = "FROM item JOIN itemFts ON itemFts.rowid = item.rowid WHERE itemFts MATCH ? AND item.isSelf = 1 AND item.timestamp IS NOT NULL"
+        return try writer.read { db in
+            let rows = try Row.fetchAll(db, sql: "SELECT strftime('%Y-%m', item.timestamp, 'unixepoch') AS m, count(*) AS c \(base) GROUP BY m ORDER BY m", arguments: [pattern])
+            let months = rows.map { NamedCount(name: $0["m"], count: $0["c"]) }
+            let total = months.reduce(0) { $0 + $1.count }
+            let first = try Item.fetchOne(db, sql: "SELECT item.* \(base) ORDER BY item.timestamp ASC LIMIT 1", arguments: [pattern])
+            let last = try Item.fetchOne(db, sql: "SELECT item.* \(base) ORDER BY item.timestamp DESC LIMIT 1", arguments: [pattern])
+            let samples = try Item.fetchAll(db, sql: "SELECT item.* \(base) ORDER BY item.timestamp DESC LIMIT ?", arguments: [pattern, examples])
+            return WordTrend(term: cleaned, months: months, total: total, first: first, last: last, examples: samples)
+        }
+    }
+
     public func searchFiles(_ query: String, limit: Int = 20) throws -> [LibraryFile] {
         guard let pattern = FTS5Pattern(matchingAnyTokenIn: query) else { return [] }
         return try writer.read { db in
