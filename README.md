@@ -19,6 +19,18 @@ xcodegen generate
 open NEXUS.xcodeproj
 ```
 
+## Features
+
+* **Home** — greeting, archetype, stats, Discover cards, Memory Lane (a random moment you wrote), Reconnect (people you've drifted from).
+* **Explore** — interactive Knowledge Graph, Timeline with "On this day", People & relationships, Interests (rising/fading), Rhythms & habits,
+  Music/video/media taste, Words & language with Word Trends, Year in Review slides, Discover (shareable images), self-knowledge Quiz, Files.
+* **You** — Badges, Personality (Big Five with confidence ranges, type, values, RIASEC, communication/thinking style), Life Analysis
+  (life wheel, chapters, strengths, growth areas, goals, directions), Whole-Person Synthesis + PDF Life Report, Conversation Twins (text and voice),
+  animated Storybook with narration and music, Journal with AI reflections, Goals, Mini-IPIP self-report.
+* **Chat** — ChatGPT-style assistant over your data with files, photos and videos; Fast mode or Deep mode (AI Council).
+* **Connect** — imports (always via a local copy), export guides, on-device sources, account connectors, import history.
+* **Extras** — sample life for exploring before importing, daily insight notifications, Siri shortcuts, Face ID lock, backup.
+
 ## Install on iPhone
 
 Every push builds two IPAs and attaches them to a GitHub pre-release (`nexus-<branch>`, or `nexus-latest` on `main`):
