@@ -186,8 +186,11 @@ struct InsightCardView: View {
         .frame(height: 170)
         .glassCard(padding: 16, cornerRadius: 22)
     }
-    var colors: [Color] {
-        let i = abs(card.category.hashValue) % Theme.palette.count
+    var colors: [Color] { InsightCardView.colors(for: card) }
+
+    /// Stable per category (String.hashValue changes every launch).
+    static func colors(for card: InsightCard) -> [Color] {
+        let i = card.category.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
         return [Theme.color(for: i), Theme.color(for: i + 1)]
     }
 }

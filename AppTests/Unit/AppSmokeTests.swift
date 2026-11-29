@@ -68,6 +68,20 @@ final class AppSmokeTests: XCTestCase {
     }
 
     @MainActor
+    func testBadgesAndShareableInsightFromSampleLife() throws {
+        let store = try VaultStore.inMemory()
+        try DemoData.load(into: store)
+        let analysis = try AnalysisEngine(store: store).compute(selfReport: nil)
+        let badges = BadgeBook.badges(for: analysis)
+        XCTAssertGreaterThanOrEqual(badges.count, 12)
+        XCTAssertTrue(badges.contains { $0.earned }, "the sample life should earn some badges")
+        XCTAssertTrue(badges.allSatisfy { (0...1).contains($0.progress) })
+        let card = try XCTUnwrap(analysis.insights.first)
+        let image = try XCTUnwrap(ShareableInsightCard.render(card))
+        XCTAssertEqual(image.size.width * image.scale, 1080, accuracy: 1)
+    }
+
+    @MainActor
     func testMarkdownBlocksRender() {
         _ = MarkdownText(text: "# Title\n- a\n- b\n1. one\n```\ncode\n```\n> quote\nplain **bold**").body
     }

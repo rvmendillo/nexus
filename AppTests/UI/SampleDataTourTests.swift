@@ -30,6 +30,7 @@ final class SampleDataTourTests: XCTestCase {
         open(app, "Discover", shot: "12-discover")
 
         tab(app, "You", shot: "13-you")
+        open(app, "Badges", shot: "13b-badges", wait: 2)
         open(app, "Personality", shot: "14-personality", wait: 2)
         open(app, "Life Analysis", shot: "15-life")
         open(app, "Whole-Person Synthesis", shot: "16-synthesis")

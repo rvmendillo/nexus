@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Charts
 import GRDB
 import NexusKit
@@ -77,6 +78,7 @@ struct YearSlide: View {
 struct DiscoverView: View {
     @EnvironmentObject var app: AppState
     @State private var index = 0
+    @State private var shareImage: UIImage?
     var body: some View {
         ZStack {
             CosmicBackground()
@@ -104,6 +106,54 @@ struct DiscoverView: View {
         }
         .navigationTitle("Discover")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    let cards = app.analysis.insights
+                    if cards.indices.contains(index) { shareImage = ShareableInsightCard.render(cards[index]) }
+                } label: { Image(systemName: "square.and.arrow.up") }
+                .disabled(app.analysis.insights.isEmpty)
+            }
+        }
+        .sheet(isPresented: Binding(get: { shareImage != nil }, set: { if !$0 { shareImage = nil } })) {
+            if let shareImage { ShareSheet(items: [shareImage]) }
+        }
+    }
+}
+
+/// A branded, story-sized image of one discovery, for sharing.
+struct ShareableInsightCard: View {
+    let card: InsightCard
+
+    var body: some View {
+        let colors = InsightCardView.colors(for: card)
+        ZStack {
+            LinearGradient(colors: [Theme.night, Theme.indigo, Color(red: 0.10, green: 0.05, blue: 0.22)], startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [colors[0].opacity(0.35), .clear], center: .top, startRadius: 10, endRadius: 320)
+            VStack(spacing: 16) {
+                Spacer()
+                GradientIcon(symbol: card.symbol, colors: colors, size: 84)
+                Text(card.category.uppercased()).font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.55))
+                Text(card.title).font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center)
+                Text(card.value).font(.system(size: 38, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                    .multilineTextAlignment(.center).minimumScaleFactor(0.5).lineLimit(3)
+                Text(card.detail).font(.body).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center)
+                Spacer()
+                HStack(spacing: 8) {
+                    ConstellationLogo().frame(width: 24, height: 24)
+                    Text("NEXUS").font(.caption.weight(.heavy)).tracking(3).foregroundStyle(Theme.accentGradient)
+                }
+            }
+            .padding(32)
+        }
+        .frame(width: 360, height: 640)
+    }
+
+    @MainActor
+    static func render(_ card: InsightCard) -> UIImage? {
+        let renderer = ImageRenderer(content: ShareableInsightCard(card: card))
+        renderer.scale = 3
+        return renderer.uiImage
     }
 }
 
@@ -303,6 +353,10 @@ struct YouView: View {
                     }
                 }
                 .padding(.top, 8)
+                NavigationLink { BadgesView() } label: {
+                    NavTile(title: "Badges", subtitle: "\(BadgeBook.badges(for: app.analysis).filter { $0.earned }.count) achievements earned from your own data", symbol: "rosette", colors: [Theme.gold, Theme.violet])
+                }
+                .buttonStyle(.plain)
                 Group {
                     NavigationLink { PersonalityView() } label: { NavTile(title: "Personality", subtitle: "Comprehensive trait analysis with evidence and confidence", symbol: "brain.head.profile", colors: [Theme.violet, Theme.pink]) }
                     NavigationLink { LifeView() } label: { NavTile(title: "Life Analysis", subtitle: "Strengths, weaknesses, goals and recommended direction", symbol: "map.fill", colors: [Theme.mint, Theme.cyan]) }
