@@ -42,6 +42,9 @@ struct SettingsView: View {
             } header: { Text("Notifications") }
             Section("Privacy") {
                 Toggle("Lock with Face ID", isOn: $lock.enabled)
+                if GoogleConnector.isSignedIn {
+                    Button(role: .destructive) { GoogleConnector.signOut(); app.toast = "Signed out of Google" } label: { Label("Sign out of Google", systemImage: "g.circle") }
+                }
                 Text("Your data never leaves this iPhone. NEXUS only goes online to download models you choose or when you connect an account.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Data") {

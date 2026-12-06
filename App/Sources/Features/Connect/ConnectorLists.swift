@@ -111,8 +111,15 @@ struct AccountConnectorsList: View {
              AccountPrompt(id: "rss", title: "Feed", field: "Feed URL", help: "Paste an RSS or Atom URL.", run: { s in guard let u = URL(string: s) else { throw URLError(.badURL) }; return try await WebConnectors.feed(url: u) })),
             ("Spotify (sign in)", "Top artists & tracks, recent plays", "music.note", [Theme.mint, Color.green],
              AccountPrompt(id: "spotify", title: "Spotify", field: "Your Spotify app Client ID", help: "One-time setup: developer.spotify.com › Create app › add Redirect URI nexus://oauth/spotify › copy the Client ID here. No secret needed (PKCE).", run: { try await OAuthConnectors.spotify(clientID: $0) })),
-            ("Google (sign in)", "YouTube subscriptions & likes, Google Calendar", "g.circle.fill", [Theme.cyan, Theme.mint],
-             AccountPrompt(id: "google", title: "Google", field: "iOS OAuth Client ID", help: "One-time setup: console.cloud.google.com › Credentials › Create OAuth client ID › iOS (bundle com.rey.nexus). Enable YouTube Data and Calendar APIs, add yourself as a test user.", run: { try await OAuthConnectors.google(clientID: $0) })),
+            ("Google (sign in)", "YouTube, Calendar, Gmail senders, Contacts, Tasks, Drive + Takeout ZIPs in Drive", "g.circle.fill", [Theme.cyan, Theme.mint],
+             AccountPrompt(id: "google", title: "Google", field: "iOS OAuth Client ID", help: "One-time setup in console.cloud.google.com: enable YouTube Data, Calendar, Gmail, People, Tasks and Drive APIs; OAuth consent screen in Testing with you as test user; Credentials › OAuth client ID › iOS, bundle com.rey.nexus. Read-only. Later syncs reuse the saved sign-in. Search history and Maps Timeline have no API — export them (Takeout / Maps › Export Timeline) or keep a Takeout ZIP in Drive.", run: { id in
+                 let r = try await GoogleConnector.connect(clientID: id, services: GoogleConnector.Service.allCases)
+                 await MainActor.run {
+                     if !r.takeoutFiles.isEmpty { AppState.shared.enqueueImport(r.takeoutFiles, force: false, localCopy: .move) }
+                     if let note = r.notes.first { AppState.shared.toast = note }
+                 }
+                 return r.items
+             })),
             ("Facebook (sign in)", "Pages you like and your posts via Graph API", "f.circle.fill", [Color.blue, Theme.violet],
              AccountPrompt(id: "facebook", title: "Facebook", field: "Your Facebook App ID", help: "One-time setup: developers.facebook.com › Create app (Consumer) › add Facebook Login › keep it in Development mode. For full history including Messenger, use the export guide above.", run: { try await OAuthConnectors.facebook(appID: $0) }))
         ]
